@@ -101,7 +101,10 @@ impl App {
 
     fn drop_note_page(&mut self, root: &mut RenderRoot) {
         self.embeds = None;
-        if self.note_ids.take().is_none() {
+        let had_note = self.note_ids.take().is_some();
+        let had_kanban = self.kanban.ids.take().is_some();
+        self.kanban.prompt = None;
+        if !had_note && !had_kanban {
             return;
         }
         self.text = crop::Rope::new();
@@ -115,6 +118,7 @@ impl App {
         self.view = None;
         self.restore = None;
         self.commit_note();
+        self.leave_kanban();
         self.note = None;
     }
 

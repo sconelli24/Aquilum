@@ -59,6 +59,7 @@ impl App {
         match create {
             Create::Note => self.create_note_in(root, folder),
             Create::Canvas => self.create_canvas_in(root, folder),
+            Create::Kanban => self.create_kanban_in(root, folder),
             Create::Folder => {
                 self.create_folder_in(root, folder);
                 false
@@ -168,6 +169,7 @@ impl App {
             Some(Popup::Confirm(dialog, then)) => return self.on_confirm(root, dialog, then, id, action),
             Some(Popup::Menu { layer, commands }) => return self.on_menu(root, layer, commands, action),
             Some(Popup::CanvasMenu { layer, commands }) => return self.on_canvas_menu(root, layer, commands, action),
+            Some(Popup::KanbanMenu { layer, commands }) => return self.on_kanban_menu(root, layer, commands, action),
             Some(Popup::SortMenu { layer, button }) => match self.dropdown_answer(root, layer, button, id, action) {
                 None => self.popup = Some(Popup::SortMenu { layer, button }),
                 Some(chosen) => {
@@ -227,10 +229,11 @@ enum Create {
     Note,
     Canvas,
     Folder,
+    Kanban,
 }
 
 impl Create {
-    const ALL: [Create; 3] = [Create::Note, Create::Canvas, Create::Folder];
+    const ALL: [Create; 4] = [Create::Note, Create::Canvas, Create::Folder, Create::Kanban];
 }
 
 fn create_labels() -> Vec<(String, crate::ui::icons::Icon)> {
@@ -238,6 +241,7 @@ fn create_labels() -> Vec<(String, crate::ui::icons::Icon)> {
         (t("fileTree.newNote"), crate::ui::icons::FILE_TEXT),
         (t("fileTree.newCanvas"), crate::ui::icons::CANVAS),
         (t("fileTree.newFolder"), crate::ui::icons::FOLDER_PLUS),
+        (t("fileTree.newKanban"), crate::ui::icons::KANBAN),
     ]
 }
 

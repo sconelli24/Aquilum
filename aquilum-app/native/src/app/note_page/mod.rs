@@ -37,6 +37,11 @@ impl App {
     }
 
     pub(in crate::app) fn note_widget(&mut self) -> NewWidget<dyn Widget> {
+        if self.should_show_kanban() {
+            self.note_ids = None;
+            return self.kanban_widget();
+        }
+        self.kanban.ids = None;
         let path = self.note.as_ref().map(|n| n.path.clone());
         let file_name = path.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let title = path.as_deref().and_then(Path::file_stem).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -54,6 +59,7 @@ impl App {
             compact: self.compact(),
             wide: self.interface.wide(),
             cornell: self.is_cornell(),
+            kanban: self.is_kanban(),
             hero: self.hero_view(),
             smart: crate::ui::editor::Smart::from_config(&self.workspace.core.settings.get_config()),
             wake: std::sync::Arc::clone(&self.workspace.wake),
@@ -65,7 +71,7 @@ impl App {
         page.erased()
     }
 
-    fn resolver(&mut self, path: Option<&Path>) -> Option<std::sync::Arc<dyn crate::ui::editor::resolve::Resolver>> {
+    pub(in crate::app) fn resolver(&mut self, path: Option<&Path>) -> Option<std::sync::Arc<dyn crate::ui::editor::resolve::Resolver>> {
         let (path, root) = (path?, self.tree.root()?.to_path_buf());
         if self.embeds.as_ref().is_none_or(|e| e.document() != path || e.root() != root) {
             self.embeds = Some(super::embeds::Embeds::new(std::sync::Arc::clone(&self.workspace.core), root, path.to_path_buf(), self.workspace.data_dir.join("remote"), std::sync::Arc::clone(&self.workspace.wake)));
@@ -90,16 +96,21 @@ impl App {
     }
 
     pub(in crate::app) fn refresh_save_error(&mut self, root: &mut RenderRoot) {
-        let Some(ids) = &self.note_ids else { return };
+        let error_slot = self
+            .note_ids
+            .as_ref()
+            .map(|ids| ids.error_slot)
+            .or_else(|| self.kanban.ids.as_ref().map(|ids| ids.error_slot));
+        let Some(error_slot) = error_slot else { return };
         if let Some(note) = &self.note
             && let Some(err) = &note.save_error
         {
             let (banner, save_ids) = note::save_error_banner(err);
             self.save_error_ids = Some(save_ids);
-            ids.error_slot.edit(root, |mut slot| Slot::set_child(&mut slot, banner.erased()));
+            error_slot.edit(root, |mut slot| Slot::set_child(&mut slot, banner.erased()));
         } else {
             self.save_error_ids = None;
-            ids.error_slot.edit(root, |mut slot| Slot::clear(&mut slot));
+            error_slot.edit(root, |mut slot| Slot::clear(&mut slot));
         }
     }
 
@@ -111,6 +122,10 @@ impl App {
 
     pub(in crate::app) fn set_text(&mut self, root: &mut RenderRoot, text: crop::Rope) {
         self.text = text;
+        if self.kanban_active() {
+            self.sync_kanban(root);
+            return;
+        }
         self.sync_body(root);
         self.refresh_hero(root);
     }
@@ -137,15 +152,25 @@ impl App {
 
     pub(in crate::app) fn refresh_note_names(&mut self, root: &mut RenderRoot) {
         self.renaming_to = None;
-        let (Some(ids), Some(note)) = (&self.note_ids, &self.note) else { return };
+        let Some(note) = &self.note else { return };
         let name = note.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let stem = note.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        ids.name.edit(root, |mut caption| Caption::set_text(&mut caption, &name));
-        ids.title.edit(root, |mut title| {
-            if title.widget.text() != stem {
-                TextEditor::reset_text(&mut title, &stem);
-            }
-        });
-        ids.title_box.edit(root, |mut field| TitleField::set_empty(&mut field, stem.is_empty()));
+        if let Some(ids) = &self.note_ids {
+            ids.name.edit(root, |mut caption| Caption::set_text(&mut caption, &name));
+            ids.title.edit(root, |mut title| {
+                if title.widget.text() != stem {
+                    TextEditor::reset_text(&mut title, &stem);
+                }
+            });
+            ids.title_box.edit(root, |mut field| TitleField::set_empty(&mut field, stem.is_empty()));
+        } else if let Some(ids) = &self.kanban.ids {
+            ids.name.edit(root, |mut caption| Caption::set_text(&mut caption, &name));
+            ids.title.edit(root, |mut title| {
+                if title.widget.text() != stem {
+                    TextEditor::reset_text(&mut title, &stem);
+                }
+            });
+            ids.title_box.edit(root, |mut field| TitleField::set_empty(&mut field, stem.is_empty()));
+        }
     }
 }

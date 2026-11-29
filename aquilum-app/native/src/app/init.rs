@@ -27,6 +27,7 @@ impl App {
             typing: None,
             graph: graph_page::GraphState::default(),
             canvas: Default::default(),
+            kanban: Default::default(),
             suggest_layer: None,
             editor_menu: None,
             find: None,

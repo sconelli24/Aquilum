@@ -63,7 +63,8 @@ impl TextEditor {
     }
 
     pub(super) fn suggest_context(&self) -> Option<Context> {
-        if self.single_line || self.doc.markdown.is_none() || !self.selection().is_empty() {
+        let links_only = self.suggest_links;
+        if (self.single_line && !links_only) || (!links_only && self.doc.markdown.is_none()) || !self.selection().is_empty() {
             return None;
         }
         let caret = self.focus;
@@ -100,7 +101,7 @@ impl TextEditor {
                 return Some(Context { from: base, to: caret + stop.unwrap_or(0), query: query.to_owned(), source: Source::Link { wrap: false, close: stop.is_none() }, note: None });
             }
         }
-        if self.in_frontmatter() {
+        if links_only || self.in_frontmatter() {
             return None;
         }
         let start = before.char_indices().rev().take_while(|&(_, c)| word_char(c)).last().map(|(i, _)| i)?;

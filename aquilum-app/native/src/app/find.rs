@@ -14,6 +14,10 @@ use crate::ui::widgets::{Pressed, Slot};
 
 impl App {
     pub fn open_find(&mut self, root: &mut RenderRoot) {
+        if self.kanban_active() {
+            self.open_kanban_filter(root);
+            return;
+        }
         let Some(ids) = &self.note_ids else { return };
         if self.find.is_none() {
             let (bar, find) = crate::ui::find::find_bar();
@@ -84,6 +88,13 @@ impl App {
     }
 
     pub fn find_key(&mut self, root: &mut RenderRoot, key: &Key, modifiers: Modifiers) -> bool {
+        if let Some(filter) = &self.kanban.filter
+            && root.focused_widget() == Some(filter.field.id())
+            && keymap::command(&[Scope::Find], key, modifiers) == Some(Command::Close)
+        {
+            self.close_kanban_filter(root);
+            return true;
+        }
         let Some(find) = &self.find else { return false };
         if root.focused_widget() != Some(find.field.id()) {
             return false;

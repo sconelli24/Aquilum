@@ -11,10 +11,13 @@ impl App {
         for request in requests {
             title |= self.on_editor_request(root, request);
         }
-        if self.embeds.as_ref().is_some_and(embeds::Embeds::take_changed)
-            && let Some(ids) = &self.note_ids
-        {
-            ids.body.edit(root, |mut body| crate::ui::editor::TextEditor::refresh_embeds(&mut body));
+        if self.embeds.as_ref().is_some_and(embeds::Embeds::take_changed) {
+            if let Some(ids) = &self.note_ids {
+                ids.body.edit(root, |mut body| crate::ui::editor::TextEditor::refresh_embeds(&mut body));
+            }
+            if let Some((editor, _)) = &self.kanban.prompt {
+                editor.edit(root, |mut e| crate::ui::editor::TextEditor::refresh_embeds(&mut e));
+            }
         }
         self.tree.poll(root);
         self.on_panel_results(root);

@@ -33,6 +33,7 @@ pub struct Chrome {
     pub version_page: Handle<Slot>,
     pub create_note: WidgetId,
     pub create_canvas: WidgetId,
+    pub create_kanban: WidgetId,
     pub open_file: WidgetId,
     pub close_tab: WidgetId,
     pub workspaces: WidgetId,
@@ -106,7 +107,7 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
     let focus_hidden = vec![titlebar.toggle_shown];
     let (panel, panel_handle, panel_parts) = backlinks::panel(panel_mode, has_analysis, panel_width, panel_open, panel_from);
     let new_tab = new_tab_view();
-    let (empty, create_note, create_canvas, open_file, close_tab) = (new_tab.widget, new_tab.create_note, new_tab.create_canvas, new_tab.open_file, new_tab.close_tab);
+    let (empty, create_note, create_canvas, create_kanban, open_file, close_tab) = (new_tab.widget, new_tab.create_note, new_tab.create_canvas, new_tab.create_kanban, new_tab.open_file, new_tab.close_tab);
     let version_page = Slot::new(NewWidget::new(Flex::column()).erased());
     let version_handle = Handle::of(&version_page);
     let (no_vault, vault_buttons) = workspaces::no_vault(vault_error);
@@ -151,6 +152,7 @@ pub fn root(tree: NewWidget<impl Widget>, parts: RootParts<'_>) -> (NewWidget<im
         version_page: version_handle,
         create_note,
         create_canvas,
+        create_kanban,
         open_file,
         close_tab,
         workspaces: sidebar.workspaces,

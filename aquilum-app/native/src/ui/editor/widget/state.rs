@@ -24,6 +24,7 @@ pub struct TextEditor {
     /// One-line field whose whole text is a note name: suggests vault notes as you type and
     /// submits the pick.
     pub(super) suggest_names: bool,
+    pub(super) suggest_links: bool,
     /// Set when a note-name suggestion was accepted, so the key handler submits the field.
     pub(super) suggest_submit: bool,
     pub(super) scroll_x: f64,

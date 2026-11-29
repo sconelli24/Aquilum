@@ -3,7 +3,7 @@ use std::ops::Range;
 use aquilum_core::search::analyzer::frontmatter::{bounds, set as set_head};
 use aquilum_core::search::fields::{Field, FieldKind, note_fields};
 
-use super::{BOOK_TYPE, CORNELL_TYPE, COVER, TYPE, is_key, names};
+use super::{BOOK_TYPE, CORNELL_TYPE, COVER, KANBAN_PLUGIN, KANBAN_TYPE, TYPE, is_key, names};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Fields(Vec<Field>);
@@ -26,6 +26,10 @@ impl Fields {
 
     pub fn is_cornell(&self) -> bool {
         self.text(TYPE) == Some(CORNELL_TYPE)
+    }
+
+    pub fn is_kanban(&self) -> bool {
+        self.text(TYPE).is_some_and(|v| v.eq_ignore_ascii_case(KANBAN_TYPE)) || self.text(KANBAN_PLUGIN).is_some()
     }
 }
 
@@ -82,5 +86,13 @@ mod tests {
         assert_eq!(apply("текст", &[(COVER, "true".into())]), "---\ncover: true\n---\nтекст");
         assert_eq!(set(doc, &[]), None);
         assert_eq!(set(doc, &[(COVER, String::new())]), None);
+    }
+
+    #[test]
+    fn recognizes_kanban_frontmatter_in_apus_and_obsidian_forms() {
+        assert!(parse("---\ntype: kanban\n---\n").unwrap().is_kanban());
+        assert!(parse("---\ntype: Kanban\n---\n").unwrap().is_kanban());
+        assert!(parse("---\nkanban-plugin: board\n---\n").unwrap().is_kanban());
+        assert!(!parse("---\ntype: cornell\n---\n").unwrap().is_kanban());
     }
 }

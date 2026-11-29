@@ -89,6 +89,6 @@ fn a_new_row_without_a_summary_goes_at_the_end() {
 
 #[test]
 fn the_palette_offers_a_new_row_in_cornell_notes_only() {
-    assert!(entries(true).iter().any(|entry| entry.item == Item::CornellRow));
-    assert!(!entries(false).iter().any(|entry| entry.item == Item::CornellRow));
+    assert!(entries(true, None).iter().any(|entry| entry.item == Item::CornellRow));
+    assert!(!entries(false, None).iter().any(|entry| entry.item == Item::CornellRow));
 }

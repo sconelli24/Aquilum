@@ -7,6 +7,7 @@ pub mod documents;
 pub mod files;
 pub mod history;
 mod http;
+pub mod kanban;
 pub mod link_title;
 pub mod markdown;
 pub mod mcp;

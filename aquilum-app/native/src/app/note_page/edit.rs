@@ -75,7 +75,7 @@ impl App {
         self.sync_body(root);
     }
 
-    pub(super) fn commit_title(&mut self, root: &mut RenderRoot, input: &str) {
+    pub(in crate::app) fn commit_title(&mut self, root: &mut RenderRoot, input: &str) {
         let Some(from) = self.note.as_ref().map(|n| n.path.clone()) else { return };
         match file_ops::title_target(&from, input) {
             Some((to, _)) if self.renaming_to.as_ref() == Some(&to) => {}

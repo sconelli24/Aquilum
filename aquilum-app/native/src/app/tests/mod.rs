@@ -10,6 +10,7 @@ mod folder_colors;
 mod graph;
 mod graph_reset;
 mod harness;
+mod kanban;
 mod keys;
 #[cfg(feature = "memory-probe")]
 mod memory;

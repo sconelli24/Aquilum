@@ -17,6 +17,7 @@ mod graph_page;
 mod history;
 mod home;
 mod init;
+mod kanban_page;
 mod lifecycle;
 mod media;
 mod note_page;
@@ -86,6 +87,7 @@ pub(in crate::app) enum Popup {
     Workspaces(workspaces::WorkspacesState),
     Confirm(DialogIds, confirm::Confirmed),
     CanvasMenu { layer: WidgetId, commands: Vec<canvas_page::CanvasCommand> },
+    KanbanMenu { layer: WidgetId, commands: Vec<kanban_page::KanbanCommand> },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -128,6 +130,7 @@ pub struct App {
     typing: Option<(crate::ui::settings::schema::Setter, String, usize)>,
     graph: graph_page::GraphState,
     canvas: canvas_page::CanvasState,
+    kanban: kanban_page::KanbanState,
     suggest_layer: Option<(WidgetId, WidgetId)>,
     editor_menu: Option<(WidgetId, WidgetId, &'static [editor_requests::EditorCommand])>,
     find: Option<crate::ui::find::FindBar>,

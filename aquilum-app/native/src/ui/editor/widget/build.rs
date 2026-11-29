@@ -38,6 +38,7 @@ impl TextEditor {
             centered: false,
             renaming: false,
             suggest_names: false,
+            suggest_links: false,
             suggest_submit: false,
             scroll_x: 0.0,
             focused: false,
@@ -73,6 +74,12 @@ impl TextEditor {
     /// A one-line field that completes note names from the vault while you type.
     pub fn suggesting_notes(mut self) -> Self {
         self.suggest_names = true;
+        self
+    }
+
+    /// A one-line field that completes `[[wikilinks]]` from the vault while you type.
+    pub fn suggesting_links(mut self) -> Self {
+        self.suggest_links = true;
         self
     }
 

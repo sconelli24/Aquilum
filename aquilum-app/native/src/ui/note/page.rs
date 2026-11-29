@@ -28,6 +28,7 @@ pub struct NoteView<'a> {
     pub wide: bool,
     /// Cornell notes: the notes go in a column at the right of the cues, and need the width for it.
     pub cornell: bool,
+    pub kanban: bool,
     pub hero: crate::ui::book::HeroView,
     pub resolver: Option<std::sync::Arc<dyn crate::ui::editor::resolve::Resolver>>,
     pub smart: crate::ui::editor::Smart,
@@ -38,6 +39,7 @@ pub struct NoteIds {
     pub back: WidgetId,
     pub forward: WidgetId,
     pub focus: WidgetId,
+    pub kanban: WidgetId,
     pub focus_button: Handle<TextButton>,
     pub focus_shown: Handle<Slot>,
     pub focus_hidden: Vec<Handle<Slot>>,
@@ -77,6 +79,9 @@ pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
     let back = NewWidget::new(IconButton::new(icons::ARROW_LEFT, t("editor.back"))).disabled(!view.can_back);
     let forward = NewWidget::new(IconButton::new(icons::ARROW_RIGHT, t("editor.forward"))).disabled(!view.can_forward);
     let (back_id, forward_id) = (back.id(), forward.id());
+    let kanban = NewWidget::new(TextButton::new(t("kanban.viewBoard"), Variant::Ghost).size(ControlSize::Xs).icon_before(icons::KANBAN));
+    let kanban_id = kanban.id();
+    let kanban_slot = Slot::shown(kanban, view.kanban);
     let focus = NewWidget::new(TextButton::new(t("editor.focusMode"), Variant::Ghost).size(ControlSize::Xs).pressed(view.focus_mode));
     let focus_id = focus.id();
     let focus_button = Handle::of(&focus);
@@ -94,7 +99,7 @@ pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
     let left = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(back).with_fixed(forward);
     let left = Slot::shown(NewWidget::new(left).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4)))), !view.focus_mode);
     let focus_hidden = vec![Handle::of(&left), Handle::of(&search)];
-    let right = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(focus).with_fixed(search).with_fixed(more);
+    let right = Flex::row().cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(kanban_slot).with_fixed(focus).with_fixed(search).with_fixed(more);
     let right = NewWidget::new(right).with_props(PropertySet::new().with(Gap::new(Length::px(size::SPACE_4))));
     let toolbar = Flex::row().main_axis_alignment(MainAxisAlignment::SpaceBetween).cross_axis_alignment(CrossAxisAlignment::Center).with_fixed(left);
     let toolbar = toolbar.with(name, 1.0).with_fixed(right);
@@ -168,6 +173,7 @@ pub fn page(view: NoteView<'_>) -> (NewWidget<Flex>, NoteIds) {
         back: back_id,
         forward: forward_id,
         focus: focus_id,
+        kanban: kanban_id,
         focus_button,
         focus_shown,
         focus_hidden,

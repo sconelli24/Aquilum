@@ -109,6 +109,10 @@ impl App {
                 self.toggle_focus_mode(root);
                 return Some(Outcome::default());
             }
+            if id == ids.kanban {
+                self.toggle_kanban_source(root);
+                return Some(Outcome::default());
+            }
             if id == ids.search {
                 self.open_find(root);
                 return Some(Outcome::default());
