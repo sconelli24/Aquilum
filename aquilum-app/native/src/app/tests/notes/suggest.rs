@@ -63,35 +63,44 @@ fn typing_suggests_notes_and_enter_links_them() {
     h.root.handle_text_event(TextEvent::WindowFocusChange(true));
     h.root.focus_on(Some(editor));
     let text = |h: &Harness| h.root.get_widget(editor).and_then(|w| w.downcast::<crate::ui::editor::TextEditor>()).unwrap().inner().text();
-    for round in ["", "[["] {
-        for ch in round.chars().chain("Прое".chars()) {
-            h.key(Key::Character(ch.to_string().into()), Modifiers::empty());
-        }
-        let mut shown = false;
-        for _ in 0..200 {
-            h.app.on_core_events(&mut h.root);
-            let _ = h.root.redraw();
-            if h.app.suggest_layer.is_some() {
-                shown = true;
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert!(shown, "suggestion list did not appear ({round:?}): {:?}", text(&h));
-        if let Ok(out) = std::env::var("AQ_OUT") {
-            let (layers, _) = h.root.redraw();
-            let mut r = crate::render::Renderer::new(2);
-            r.render(&layers, W as u16, H as u16, 1.0, theme::background()).unwrap();
-            std::fs::write(std::path::Path::new(&out).join(format!("suggest-{}.png", round.len())), r.png()).unwrap();
-        }
-        h.key(Key::Named(NamedKey::Enter), Modifiers::empty());
-        let _ = h.root.redraw();
-        h.app.on_core_events(&mut h.root);
-        assert!(text(&h).ends_with("[[Проектирование]]"), "{:?}", text(&h));
-        assert!(h.app.suggest_layer.is_none(), "list did not close");
-        h.key(Key::Character(" ".into()), Modifiers::empty());
+    for ch in "Прое".chars() {
+        h.key(Key::Character(ch.to_string().into()), Modifiers::empty());
     }
-    assert_eq!(text(&h), "[[Проектирование]] [[Проектирование]] ");
+    for _ in 0..30 {
+        h.app.on_core_events(&mut h.root);
+        let _ = h.root.redraw();
+        assert!(h.app.suggest_layer.is_none(), "suggestions appeared without [[");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.key(Key::Character(" ".into()), Modifiers::empty());
+
+    for ch in "[[Прое".chars() {
+        h.key(Key::Character(ch.to_string().into()), Modifiers::empty());
+    }
+    let mut shown = false;
+    for _ in 0..200 {
+        h.app.on_core_events(&mut h.root);
+        let _ = h.root.redraw();
+        if h.app.suggest_layer.is_some() {
+            shown = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(shown, "suggestion list did not appear inside [[: {:?}", text(&h));
+    if let Ok(out) = std::env::var("AQ_OUT") {
+        let (layers, _) = h.root.redraw();
+        let mut r = crate::render::Renderer::new(2);
+        r.render(&layers, W as u16, H as u16, 1.0, theme::background()).unwrap();
+        std::fs::write(std::path::Path::new(&out).join("suggest-2.png"), r.png()).unwrap();
+    }
+    h.key(Key::Named(NamedKey::Enter), Modifiers::empty());
+    let _ = h.root.redraw();
+    h.app.on_core_events(&mut h.root);
+    assert!(text(&h).ends_with("[[Проектирование]]"), "{:?}", text(&h));
+    assert!(h.app.suggest_layer.is_none(), "list did not close");
+    h.key(Key::Character(" ".into()), Modifiers::empty());
+    assert_eq!(text(&h), "Прое [[Проектирование]] ");
 }
 
 fn shown(h: &Harness) -> Option<(Vec<String>, Vec<String>)> {

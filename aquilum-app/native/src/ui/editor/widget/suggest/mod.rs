@@ -13,7 +13,7 @@ const CLOSE: &str = "]]";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Source {
-    Link { wrap: bool, close: bool },
+    Link { close: bool },
     /// A heading of a note: `[[Note#Heading`.
     Heading { close: bool },
     /// A block of a note: `[[Note#^`.
@@ -29,7 +29,7 @@ enum Source {
 impl Source {
     fn lead(self) -> usize {
         match self {
-            Source::Link { wrap: false, .. } => OPEN.len(),
+            Source::Link { .. } => OPEN.len(),
             _ => 0,
         }
     }
@@ -298,7 +298,7 @@ impl TextEditor {
         }
         let Some(title) = s.items.get(index) else { return false };
         let insert = match s.source {
-            Source::Link { wrap, close } => format!("{}{title}{}", if wrap { OPEN } else { "" }, if close { CLOSE } else { "" }),
+            Source::Link { close } => format!("{title}{}", if close { CLOSE } else { "" }),
             Source::Heading { close } => format!("{}{}", aquilum_core::search::headings::link_text(title), if close { CLOSE } else { "" }),
             // Blocks are handled above: they also write an identifier.
             Source::Block { .. } => String::new(),

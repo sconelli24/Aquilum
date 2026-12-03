@@ -84,3 +84,11 @@ fn nothing_is_suggested_while_the_caret_is_in_the_alias() {
     assert!(titles.0.lock().unwrap().iter().all(|shown| !shown), "suggestions appeared inside the link label");
     assert_eq!(text(&root), "[[Заметки|Прое]]");
 }
+
+#[test]
+fn plain_words_outside_wikilinks_do_not_trigger_suggestions() {
+    let (mut root, titles) = editor("");
+    typing(&mut root, "Прое");
+    assert!(titles.0.lock().unwrap().iter().all(|shown| !shown), "suggestions appeared for plain text");
+    assert_eq!(text(&root), "Прое");
+}

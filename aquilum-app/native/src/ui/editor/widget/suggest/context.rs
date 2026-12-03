@@ -98,17 +98,10 @@ impl TextEditor {
                     });
                 }
                 let stop = after.char_indices().find(|&(at, c)| matches!(c, '|' | '#') || after[at..].starts_with(CLOSE)).map(|(at, _)| at);
-                return Some(Context { from: base, to: caret + stop.unwrap_or(0), query: query.to_owned(), source: Source::Link { wrap: false, close: stop.is_none() }, note: None });
+                return Some(Context { from: base, to: caret + stop.unwrap_or(0), query: query.to_owned(), source: Source::Link { close: stop.is_none() }, note: None });
             }
         }
-        if links_only || self.in_frontmatter() {
-            return None;
-        }
-        let start = before.char_indices().rev().take_while(|&(_, c)| word_char(c)).last().map(|(i, _)| i)?;
-        if before[..start].ends_with('#') {
-            return None;
-        }
-        Some(Context { from: line_start + start, to: caret, query: before[start..].to_owned(), source: Source::Link { wrap: true, close: true }, note: None })
+        None
     }
 }
 
