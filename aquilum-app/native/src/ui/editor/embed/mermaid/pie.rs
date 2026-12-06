@@ -82,20 +82,18 @@ pub(super) fn render(lines: &[&str], available: f64, make: &mut dyn FnMut(&Spec)
     let content_w = (pie_d + LEGEND_GAP + legend_w + PAD * 2.0).max(
         title_layout.as_ref().map_or(0.0, |(l, _)| f64::from(l.width()) + PAD * 2.0),
     );
-    let card_w = content_w.max(available.max(1.0));
-    let dx = ((card_w - content_w) / 2.0).max(0.0);
-
     let legend_h = legend_rows.len() as f64 * 24.0;
     let body_h = pie_d.max(legend_h);
     let total_h = PAD * 2.0 + title_h + body_h;
+    let (scale, card_w, card_h, dx, dy) = super::fit_card(available, content_w, total_h, 120.0);
 
     let mut items = Vec::new();
     if let Some((layout, text)) = title_layout {
-        let tx = card_w / 2.0 - f64::from(layout.width()) / 2.0;
-        items.push(Item::Text(Point::new(tx, PAD), layout, text));
+        let tx = (card_w / scale) / 2.0 - f64::from(layout.width()) / 2.0;
+        items.push(Item::Text(Point::new(tx, PAD + dy), layout, text));
     }
 
-    let center = Point::new(dx + PAD + RADIUS, PAD + title_h + body_h / 2.0);
+    let center = Point::new(dx + PAD + RADIUS, dy + PAD + title_h + body_h / 2.0);
     let mut angle = -FRAC_PI_2;
     for (i, (_, val)) in slices.iter().enumerate() {
         let frac = *val / total;
@@ -149,7 +147,7 @@ pub(super) fn render(lines: &[&str], available: f64, make: &mut dyn FnMut(&Spec)
     }
 
     let legend_x = dx + PAD + pie_d + LEGEND_GAP;
-    let mut ly = PAD + title_h + (body_h - legend_h) / 2.0;
+    let mut ly = dy + PAD + title_h + (body_h - legend_h) / 2.0;
     for (i, (layout, text)) in legend_rows.into_iter().enumerate() {
         let tone = SLICE_TONES[i % SLICE_TONES.len()];
         let swatch_rect = Rect::new(legend_x, ly + 4.0, legend_x + SWATCH, ly + 4.0 + SWATCH);
@@ -162,7 +160,8 @@ pub(super) fn render(lines: &[&str], available: f64, make: &mut dyn FnMut(&Spec)
         ly += 24.0;
     }
 
-    let mut drawing = Drawing::card(available.max(1.0), total_h, items);
+    let mut drawing = Drawing::card(available.max(1.0), card_h, items);
     drawing.width = card_w;
+    drawing.scale = scale;
     Ok(drawing)
 }

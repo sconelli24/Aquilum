@@ -1,4 +1,5 @@
 use masonry::core::BrushIndex;
+use masonry::kurbo::Shape;
 use masonry::parley::{AlignmentOptions, FontContext, Layout, LayoutContext, OverflowWrap, StyleProperty};
 
 use super::model::{ArrowKind, Direction, LineStyle, NodeShape};
@@ -136,4 +137,46 @@ fn unknown_diagram_renders_error_card() {
 fn non_ascii_labels_and_unclosed_brackets_do_not_panic() {
     let d = render_with_fonts("graph TD\n  A[Начало пути] --> B[Конец]\n  C[незакрыто", 500.0).expect("renders");
     assert!(d.height > 40.0);
+}
+
+#[test]
+fn horizontal_loop_back_edges_and_edge_labels_clear_all_nodes_and_fit_card() {
+    let src = "\
+flowchart LR
+    M[Menú<br/>Opciones] --> H[Host / Join Lobby<br/>Héroe, Dificultad, Semilla]
+    H --> M
+    H --> F[Fase 1..6 32x22<br/>Zonas de Combate + Salas Laterales]
+    F --> C[Cofre / Tienda / Forja<br/>Ascensiones + Reliquias]
+    C --> J[Mini-Jefe / Jefe Final<br/>Patrones Telegrafiados]
+    J -->|Portal| F
+    J -->|Victoria F6| L[Loop Infinito o Regreso al Santuario<br/>Esencia + Historial + Logros]
+    L --> M";
+    let lines: Vec<&str> = src.lines().collect();
+    let g = flowchart::parse(&lines).unwrap();
+    let mut fcx = FontContext::new();
+    let mut lcx = LayoutContext::new();
+    let placed = graph_layout::layout(&g, &mut |spec| test_make(&mut fcx, &mut lcx, spec));
+
+    let cofre = placed.nodes[g.node_index("C").unwrap()].rect;
+    let jefe = placed.nodes[g.node_index("J").unwrap()].rect;
+    let loop_node = placed.nodes[g.node_index("L").unwrap()].rect;
+
+    let portal_edge = placed.edges.iter().find(|e| e.label.as_ref().is_some_and(|(_, t, _, _)| t == "Portal")).expect("Portal edge");
+    let portal_pill = portal_edge.label.as_ref().unwrap().2;
+    assert!(portal_pill.y0 > cofre.y1, "Portal pill {portal_pill:?} must sit below Cofre {cofre:?}");
+    for node in &placed.nodes {
+        assert!(portal_pill.intersect(node.rect).area() <= 0.0, "Portal pill overlaps node {:?}", node.rect);
+    }
+
+    let victoria_edge = placed.edges.iter().find(|e| e.label.as_ref().is_some_and(|(_, t, _, _)| t == "Victoria F6")).expect("Victoria F6 edge");
+    let victoria_pill = victoria_edge.label.as_ref().unwrap().2;
+    assert!(victoria_pill.intersect(jefe).area() <= 0.0, "Victoria pill {victoria_pill:?} overlaps Jefe {jefe:?}");
+    assert!(victoria_pill.intersect(loop_node).area() <= 0.0, "Victoria pill {victoria_pill:?} overlaps Loop {loop_node:?}");
+
+    let outer_back = &placed.edges[g.edges.len() - 1];
+    assert!(outer_back.path.bounding_box().y1 > portal_edge.path.bounding_box().y1, "Outer back-edge should route below Portal channel");
+
+    let d = render_with_fonts(src, 820.0).expect("rendered");
+    assert!(d.scale <= 1.0 && d.scale >= 0.52, "unexpected scale {}", d.scale);
+    assert!(d.height >= 150.0, "expected generous vertical height, got {}", d.height);
 }

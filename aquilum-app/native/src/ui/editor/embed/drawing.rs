@@ -90,11 +90,12 @@ pub struct Drawing {
     pub hits: Vec<(Rect, Action, Option<f64>)>,
     pub(super) view: f64,
     pub(super) width: f64,
+    pub(super) scale: f64,
 }
 
 impl Drawing {
     pub(super) fn new(height: f64, items: Vec<Item>) -> Self {
-        Drawing { height, items, hits: Vec::new(), view: 0.0, width: 0.0 }
+        Drawing { height, items, hits: Vec::new(), view: 0.0, width: 0.0, scale: 1.0 }
     }
 
     pub(super) fn card(width: f64, height: f64, items: Vec<Item>) -> Self {
@@ -149,7 +150,8 @@ impl Drawing {
     }
 
     fn draw<S: PaintSink + ?Sized>(&self, painter: &mut Painter<'_, S>, x: f64, y: f64, palette: &[Brush], hover: Option<usize>, search: Option<&crate::ui::editor::Search>) {
-        let at = Affine::translate((x, y));
+        let s = self.scale;
+        let at = Affine::translate((x, y)) * Affine::scale(s);
         let hover = hover.and_then(|i| self.hits.get(i)).map(|(r, ..)| *r);
         let mut seen = 0;
         for item in &self.items {
@@ -162,7 +164,7 @@ impl Drawing {
                     let shown = layout.lines().last().map_or(0, |l| l.text_range().end);
                     for found in search.ranges(text, &mut seen).into_iter().filter(|r| r.end <= shown) {
                         for (b, _) in markdown::range_rects(layout, found.start, found.end) {
-                            painter.fill(Rect::new(x + p.x + b.x0, y + p.y + b.y0, x + p.x + b.x1, y + p.y + b.y1), theme::current().search_match_bg).draw();
+                            painter.fill(Rect::new(x + (p.x + b.x0) * s, y + (p.y + b.y0) * s, x + (p.x + b.x1) * s, y + (p.y + b.y1) * s), theme::current().search_match_bg).draw();
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 use masonry::kurbo::{Affine, BezPath, Circle, Ellipse, Line, Point, Shape, Stroke, Vec2};
 
+use super::fit_card;
 use super::graph_layout::{PlacedGraph, PlacedNode, shape_polygon};
 use super::model::{ArrowKind, Graph, LineStyle, NodeShape};
 use crate::ui::editor::embed::drawing::{Drawing, Item, Paint, Tone};
@@ -7,11 +8,9 @@ use crate::ui::editor::embed::drawing::{Drawing, Item, Paint, Tone};
 const TOL: f64 = 0.1;
 
 pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Drawing {
-    let view = available.max(1.0);
-    let content_w = placed.size.width.max(1.0);
-    let card_w = content_w.max(view);
-    let dx = ((card_w - content_w) / 2.0).max(0.0);
-    let shift = Vec2::new(dx, 0.0);
+    let min_h = if graph.edges.is_empty() { 80.0 } else { 150.0 };
+    let (scale, card_w, card_h, dx, dy) = fit_card(available, placed.size.width, placed.size.height, min_h);
+    let shift = Vec2::new(dx, dy);
     let aff = Affine::translate(shift);
 
     let mut items = Vec::new();
@@ -29,7 +28,7 @@ pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Draw
         items.push(Item::Text(title_pos, sg.title_layout.clone(), sg.title.clone()));
     }
 
-    // 2. Edges
+    // 2. Edge strokes (drawn behind nodes)
     for edge in &placed.edges {
         if edge.style == LineStyle::Invisible {
             continue;
@@ -37,9 +36,9 @@ pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Draw
         let mut path = edge.path.clone();
         path.apply_affine(aff);
         let stroke = match edge.style {
-            LineStyle::Solid => Stroke::new(1.6),
-            LineStyle::Dotted => Stroke::new(1.6).with_dashes(0.0, [5.0, 4.0]),
-            LineStyle::Thick => Stroke::new(2.8),
+            LineStyle::Solid => Stroke::new(1.8),
+            LineStyle::Dotted => Stroke::new(1.8).with_dashes(0.0, [5.0, 4.0]),
+            LineStyle::Thick => Stroke::new(3.0),
             LineStyle::Invisible => unreachable!(),
         };
         items.push(Item::Shape {
@@ -47,12 +46,23 @@ pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Draw
             fill: None,
             stroke: Some((Paint::Tone(Tone::Edge), stroke)),
         });
+    }
 
+    // 3. Nodes
+    for pnode in &placed.nodes {
+        draw_node(&mut items, &graph.nodes[pnode.id], pnode, shift);
+    }
+
+    // 4. Arrowheads & markers (drawn on top of node borders so tips are never clipped)
+    for edge in &placed.edges {
+        if edge.style == LineStyle::Invisible {
+            continue;
+        }
         draw_marker(&mut items, edge.end + shift, edge.end_dir, edge.end_arrow);
         draw_marker(&mut items, edge.start + shift, -edge.start_dir, edge.start_arrow);
     }
 
-    // 3. Edge labels
+    // 5. Edge label pills & text (always on top for maximum legibility)
     for edge in &placed.edges {
         if edge.style == LineStyle::Invisible {
             continue;
@@ -74,13 +84,9 @@ pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Draw
         }
     }
 
-    // 4. Nodes
-    for pnode in &placed.nodes {
-        draw_node(&mut items, &graph.nodes[pnode.id], pnode, shift);
-    }
-
-    let mut drawing = Drawing::card(view, placed.size.height.max(48.0), items);
+    let mut drawing = Drawing::card(available.max(1.0), card_h, items);
     drawing.width = card_w;
+    drawing.scale = scale;
     drawing
 }
 
@@ -311,11 +317,13 @@ fn draw_marker(items: &mut Vec<Item>, tip: Point, dir: Vec2, kind: ArrowKind) {
     match kind {
         ArrowKind::None => {}
         ArrowKind::Normal => {
-            let back = tip - u * 9.0;
+            let back = tip - u * 11.0;
+            let notch = tip - u * 8.5;
             let mut path = BezPath::new();
             path.move_to(tip);
-            path.line_to(back + p * 4.5);
-            path.line_to(back - p * 4.5);
+            path.line_to(back + p * 5.2);
+            path.line_to(notch);
+            path.line_to(back - p * 5.2);
             path.close_path();
             items.push(Item::Shape {
                 path,

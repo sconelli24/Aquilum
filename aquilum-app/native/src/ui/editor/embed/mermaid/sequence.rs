@@ -334,8 +334,7 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
         col_x[i] = col_x[i - 1] + min_gap[i - 1];
     }
     let natural_w = col_x[n - 1] + part_widths[n - 1] / 2.0 + PAD;
-    let card_w = natural_w.max(available.max(1.0));
-    let dx = ((card_w - natural_w) / 2.0).max(0.0);
+    let (scale, card_w, _, dx, _) = super::fit_card(available, natural_w, 120.0, 120.0);
     for x in &mut col_x {
         *x += dx;
     }
@@ -480,7 +479,7 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
 
     // 2. Fragment boxes
     let frame_left = (col_x[0] - part_widths[0] / 2.0 - 12.0).max(PAD * 0.5);
-    let frame_right = (col_x[n - 1] + part_widths[n - 1] / 2.0 + 12.0).min(card_w - PAD * 0.5);
+    let frame_right = (col_x[n - 1] + part_widths[n - 1] / 2.0 + 12.0).min(card_w / scale - PAD * 0.5);
     for (kind, label, y0, y1, dividers) in finished_blocks {
         let rect = Rect::new(frame_left, y0, frame_right, y1);
         draw.push(Item::Shape {
@@ -535,8 +534,10 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
     // 5. Messages and notes
     draw.extend(items);
 
-    let mut drawing = Drawing::card(available.max(1.0), total_h, draw);
+    let (_, _, card_h, _, _) = super::fit_card(available, natural_w, total_h, 120.0);
+    let mut drawing = Drawing::card(available.max(1.0), card_h, draw);
     drawing.width = card_w;
+    drawing.scale = scale;
     drawing
 }
 

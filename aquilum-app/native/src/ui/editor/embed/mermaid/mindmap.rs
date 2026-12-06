@@ -60,12 +60,11 @@ pub(super) fn render(lines: &[&str], available: f64, make: &mut dyn FnMut(&Spec)
     place_node(&measured, PAD, PAD, None, 0, 0, &mut max_x, &mut edges, &mut nodes);
 
     let content_w = max_x + PAD;
-    let card_w = content_w.max(available.max(1.0));
-    let dx = ((card_w - content_w) / 2.0).max(0.0);
+    let (scale, card_w, card_h, dx, dy) = super::fit_card(available, content_w, total_h, 120.0);
 
     let mut items = Vec::with_capacity(edges.len() + nodes.len() * 2);
     for (mut path, tone) in edges {
-        path.apply_affine(masonry::kurbo::Affine::translate((dx, 0.0)));
+        path.apply_affine(masonry::kurbo::Affine::translate((dx, dy)));
         items.push(Item::Shape {
             path,
             fill: None,
@@ -73,7 +72,7 @@ pub(super) fn render(lines: &[&str], available: f64, make: &mut dyn FnMut(&Spec)
         });
     }
     for (rect, shape, stroke_tone, fill_tone, layout, text) in nodes {
-        let rect = rect + masonry::kurbo::Vec2::new(dx, 0.0);
+        let rect = rect + masonry::kurbo::Vec2::new(dx, dy);
         let radius = match shape {
             MindShape::Rect => 4.0,
             MindShape::Rounded => 10.0,
@@ -91,8 +90,9 @@ pub(super) fn render(lines: &[&str], available: f64, make: &mut dyn FnMut(&Spec)
         items.push(Item::Text(tp, layout, text));
     }
 
-    let mut drawing = Drawing::card(available.max(1.0), total_h.max(64.0), items);
+    let mut drawing = Drawing::card(available.max(1.0), card_h, items);
     drawing.width = card_w;
+    drawing.scale = scale;
     Ok(drawing)
 }
 
