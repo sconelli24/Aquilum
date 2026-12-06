@@ -45,8 +45,13 @@ impl TextEditor {
         if code.body.is_empty() {
             return None;
         }
+        let preview_h = match (self.doc.paragraph(code.last).fold, self.doc.paragraph(code.first).embed.map(|e| &e.view)) {
+            (Fold::Below, Some(preview)) => preview.height(),
+            _ => 0.0,
+        };
         let content = self.shown(&code.body).filter_map(|j| self.doc.paragraph(j).laid()).map(|layout| f64::from(layout.width())).fold(0.0, f64::max);
-        let track = Rect::new(code.area.x0, code.area.y1 - size::SCROLLBAR_WIDTH, code.area.x1, code.area.y1);
+        let y1 = (code.area.y1 - preview_h).max(code.area.y0 + size::SCROLLBAR_WIDTH);
+        let track = Rect::new(code.area.x0, y1 - size::SCROLLBAR_WIDTH, code.area.x1, y1);
         let span = Span { track, viewport: track.width(), content, offset: self.doc.scroll_of(self.doc.paragraph(*code.body.start()).start) };
         (span.max() > 0.0).then(|| Span { offset: span.offset.min(span.max()), ..span })
     }
@@ -124,7 +129,11 @@ impl TextEditor {
         panel::paint(painter, code.panel, panel::Tone::Surface, header);
         self.paint_block_bar(painter, start);
         if let (Fold::Below, Some(View::Drawing(preview))) = (self.doc.paragraph(code.last).fold, self.doc.paragraph(code.first).embed.map(|e| &e.view)) {
-            preview.paint(painter, self.embed_x(code.first), code.panel.y1 - preview.height, 0.0, palette, None, None);
+            let y = code.panel.y1 - preview.height;
+            if code.header {
+                painter.fill(Rect::new(code.panel.x0, y - size::BORDER_1, code.panel.x1, y), theme::current().border_subtle).draw();
+            }
+            preview.paint(painter, self.embed_x(code.first), y, 0.0, palette, None, None);
         }
         let baseline = |layout: &Layout<BrushIndex>| layout.lines().next().map_or(0.0, |line| f64::from(line.metrics().baseline));
         for j in self.shown(&code.body).filter(|_| code.digits > 0) {

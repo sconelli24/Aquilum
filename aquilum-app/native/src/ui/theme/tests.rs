@@ -124,8 +124,8 @@ fn builtin_themes_start_with_aquilum_and_have_unique_ids() {
     let ids: Vec<&str> = tokens::THEMES.iter().map(|b| b.id).collect();
     assert_eq!(&ids[..2], ["light", "dark"]);
     assert!(ids.iter().enumerate().all(|(i, id)| !ids[..i].contains(id)), "{ids:?}");
-    assert_eq!(super::builtins(false).map(|b| b.id).collect::<Vec<_>>(), ["light", "catppuccin-latte", "paper-notebook", "paper-legal", "paper-kraft", "paper-washi", "paper-pastel"]);
-    assert_eq!(super::builtins(true).map(|b| b.id).collect::<Vec<_>>(), ["dark", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", "paper-chalkboard", "paper-moleskine"]);
+    assert_eq!(super::builtins(false).map(|b| b.id).collect::<Vec<_>>(), ["light", "catppuccin-latte", "paper-notebook", "paper-kraft", "paper-washi", "paper-pastel", "studio-nordic", "studio-botanical"]);
+    assert_eq!(super::builtins(true).map(|b| b.id).collect::<Vec<_>>(), ["dark", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", "paper-chalkboard", "paper-moleskine", "studio-midnight", "studio-amber"]);
     let light = tokens::LIGHT;
     assert!((light.editor_heading_1_scale - 24.0 / 14.0).abs() < 1e-6);
     assert_eq!((light.editor_heading_3_scale, light.editor_heading_3_weight), (1.0, 700.0));
@@ -236,9 +236,25 @@ fn every_paper_theme_brings_its_own_accent() {
     assert_eq!(accent("paper-pastel"), [0xc9, 0x56, 0x1f, 0xff]);
     assert_eq!(accent("paper-chalkboard"), [0xef, 0xd9, 0x8a, 0xff]);
     assert_eq!(accent("paper-moleskine"), [0xe6, 0xc0, 0x6a, 0xff]);
-    let ids = ["paper-notebook", "paper-legal", "paper-kraft", "paper-washi", "paper-pastel", "paper-chalkboard", "paper-moleskine"];
+    let ids = ["paper-notebook", "paper-kraft", "paper-washi", "paper-pastel", "paper-chalkboard", "paper-moleskine"];
     let colors: Vec<[u8; 4]> = ids.iter().map(|id| accent(id)).collect();
     assert!(colors.iter().enumerate().all(|(i, c)| !colors[..i].contains(c)), "two paper themes share an accent: {colors:?}");
     let pastel = builtin("paper-pastel").1.theme;
     assert_eq!(rgba(pastel.text_link)[..3], rgba(pastel.bg_accent)[..3], "links use the theme accent");
+}
+
+#[test]
+fn studio_themes_have_distinct_headings_sizes_tabs_and_accents() {
+    let ids = ["studio-nordic", "studio-botanical", "studio-midnight", "studio-amber"];
+    let accents: Vec<[u8; 4]> = ids.iter().map(|id| rgba(builtin(id).1.theme.bg_accent)).collect();
+    assert!(accents.iter().enumerate().all(|(i, c)| !accents[..i].contains(c)), "studio themes share an accent: {accents:?}");
+    let h1s: Vec<[u8; 4]> = ids.iter().map(|id| rgba(builtin(id).1.theme.editor_heading_1_color)).collect();
+    assert!(h1s.iter().enumerate().all(|(i, c)| !h1s[..i].contains(c)), "studio themes share an H1 color: {h1s:?}");
+    for id in ids {
+        let tm = builtin(id).1.theme;
+        assert_eq!(tm.editor_heading_1_weight, 800.0, "{id} h1 weight");
+        assert_eq!(tm.editor_heading_6_weight, 500.0, "{id} h6 weight");
+        assert!(tm.editor_heading_1_scale >= 1.9, "{id} h1 scale");
+        assert_ne!(rgba(tm.tabs_bg), rgba(tm.editor_bg), "{id} tabs_bg must differ from editor_bg");
+    }
 }

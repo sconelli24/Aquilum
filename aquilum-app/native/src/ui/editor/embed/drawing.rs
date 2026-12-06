@@ -22,11 +22,48 @@ pub(super) enum Tone {
     Accent,
     AccentSubtle,
     CoverBg,
+    NodeBg,
+    NodeStroke,
+    SubgraphBg,
+    SubgraphStroke,
+    Edge,
+    EdgeLabelBg,
+    Info,
+    InfoSubtle,
+    Success,
+    SuccessSubtle,
+    Warning,
+    WarningSubtle,
+    Danger,
+    DangerSubtle,
+    Idea,
+    IdeaSubtle,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Paint {
+    Tone(Tone),
+    Color(Color),
+}
+
+impl Paint {
+    fn resolve(self) -> Color {
+        match self {
+            Paint::Tone(tone) => color(tone),
+            Paint::Color(c) => c,
+        }
+    }
 }
 
 pub(super) enum Item {
     Text(Point, Layout<BrushIndex>, String),
+    ColoredText(Point, Layout<BrushIndex>, String, Color),
     Fill(RoundedRect, Tone),
+    Shape {
+        path: BezPath,
+        fill: Option<Paint>,
+        stroke: Option<(Paint, Stroke)>,
+    },
     Image(RoundedRect, ImageBrush, [f64; 4]),
     Check(Rect, bool),
     Bullet(Point),
@@ -116,11 +153,17 @@ impl Drawing {
         let hover = hover.and_then(|i| self.hits.get(i)).map(|(r, ..)| *r);
         let mut seen = 0;
         for item in &self.items {
-            if let (Some(search), Item::Text(p, layout, text)) = (search, item) {
-                let shown = layout.lines().last().map_or(0, |l| l.text_range().end);
-                for found in search.ranges(text, &mut seen).into_iter().filter(|r| r.end <= shown) {
-                    for (b, _) in markdown::range_rects(layout, found.start, found.end) {
-                        painter.fill(Rect::new(x + p.x + b.x0, y + p.y + b.y0, x + p.x + b.x1, y + p.y + b.y1), theme::current().search_match_bg).draw();
+            if let Some(search) = search {
+                let text_item = match item {
+                    Item::Text(p, layout, text) | Item::ColoredText(p, layout, text, _) => Some((p, layout, text)),
+                    _ => None,
+                };
+                if let Some((p, layout, text)) = text_item {
+                    let shown = layout.lines().last().map_or(0, |l| l.text_range().end);
+                    for found in search.ranges(text, &mut seen).into_iter().filter(|r| r.end <= shown) {
+                        for (b, _) in markdown::range_rects(layout, found.start, found.end) {
+                            painter.fill(Rect::new(x + p.x + b.x0, y + p.y + b.y0, x + p.x + b.x1, y + p.y + b.y1), theme::current().search_match_bg).draw();
+                        }
                     }
                 }
             }
@@ -150,6 +193,22 @@ fn color(tone: Tone) -> Color {
         Tone::Accent => tm.bg_accent,
         Tone::AccentSubtle => tm.bg_accent_subtle,
         Tone::CoverBg => tm.book_callout_cover_bg,
+        Tone::NodeBg => tm.bg_canvas,
+        Tone::NodeStroke => tm.border_accent_subtle,
+        Tone::SubgraphBg => tm.bg_surface_overlay,
+        Tone::SubgraphStroke => tm.border_emphasis,
+        Tone::Edge => tm.icon_secondary,
+        Tone::EdgeLabelBg => tm.bg_surface,
+        Tone::Info => tm.bg_info,
+        Tone::InfoSubtle => tm.bg_info_subtle,
+        Tone::Success => tm.bg_success,
+        Tone::SuccessSubtle => tm.bg_success_subtle,
+        Tone::Warning => tm.bg_warning,
+        Tone::WarningSubtle => tm.bg_warning_subtle,
+        Tone::Danger => tm.bg_danger,
+        Tone::DangerSubtle => tm.bg_danger_subtle,
+        Tone::Idea => tm.list_callout_idea,
+        Tone::IdeaSubtle => tm.list_callout_idea.multiply_alpha(0.15),
     }
 }
 
@@ -160,7 +219,19 @@ fn dimmed<S: PaintSink + ?Sized>(painter: &mut Painter<'_, S>, paint: impl FnOnc
 pub(super) fn paint_item<S: PaintSink + ?Sized>(painter: &mut Painter<'_, S>, item: &Item, at: Affine, palette: &[Brush], hover: Option<Rect>) {
     match item {
         Item::Text(p, layout, _) => render_text(painter, at * Affine::translate(p.to_vec2()), layout, palette, true),
+        Item::ColoredText(p, layout, _, color) => {
+            let custom = [Brush::Solid(*color)];
+            render_text(painter, at * Affine::translate(p.to_vec2()), layout, &custom, true);
+        }
         Item::Fill(shape, tone) => painter.fill(at.transform_rect_bbox(shape.rect()).to_rounded_rect(shape.radii()), color(*tone)).draw(),
+        Item::Shape { path, fill, stroke } => {
+            if let Some(paint) = fill {
+                painter.fill(path, paint.resolve()).transform(at).draw();
+            }
+            if let Some((paint, s)) = stroke {
+                painter.stroke(path, s, paint.resolve()).transform(at).draw();
+            }
+        }
         Item::Image(shape, image, [l, t, cr, cb]) => {
             let r = at.transform_rect_bbox(shape.rect());
             let (w, h) = (f64::from(image.image.width) * (cr - l) / 100.0, f64::from(image.image.height) * (cb - t) / 100.0);

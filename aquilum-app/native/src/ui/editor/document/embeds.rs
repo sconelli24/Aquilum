@@ -24,6 +24,7 @@ enum Fetched {
     Media(media::EmbedLine, Fetch<Media>),
     Books(Vec<embed::BookRow>),
     Math(String),
+    Mermaid(String),
     Note(media::NoteEmbed, Fetch<NoteText>),
 }
 
@@ -45,6 +46,7 @@ impl Document {
         match block(i) {
             Block::Table { first: true, .. } => until(&|b| matches!(b, Block::Table { last: true, .. })).map(|e| (e, Part::Table.reveal())),
             Block::Code { first: true, lang: Some(Lang::Math), .. } => until(&|b| matches!(b, Block::Code { last: true, .. })).map(|e| (e, Part::Math.reveal())),
+            Block::Code { first: true, lang: Some(Lang::Mermaid), .. } => until(&|b| matches!(b, Block::Code { last: true, .. })).map(|e| (e, Part::Mermaid.reveal())),
             Block::Code { first: true, lang: Some(Lang::Dataview), .. } if resolved => until(&|b| matches!(b, Block::Code { last: true, .. })).map(|e| (e, Part::Dataview.reveal())),
             Block::Image if resolved => {
                 let line = &self.line(i)[self.blocks.get(i).0.lead..];
@@ -104,6 +106,7 @@ impl Document {
                 let body = lines[1..lines.len() - usize::from(closed)].join("\n");
                 match (lang, resolver) {
                     (Some(Lang::Math), _) => (Fetched::Math(body), 0),
+                    (Some(Lang::Mermaid), _) => (Fetched::Mermaid(body), 0),
                     (_, Some(resolver)) => {
                         let (grid, stamp) = resolver.dataview(&body);
                         (Fetched::Grid(grid), stamp)
@@ -204,6 +207,13 @@ impl Document {
                 View::Drawing(embed::note(available, title, &title_text, &note.link(), body))
             }
             Fetched::Math(body) => match embed::math(&body, f64::from(fonts.size), available) {
+                Some(drawing) => View::Drawing(drawing),
+                None => {
+                    self.embeds.remove(first);
+                    return None;
+                }
+            },
+            Fetched::Mermaid(body) => match embed::mermaid(&body, available, &mut |spec| text::spec_layout(fcx, lcx, styles, fonts, spec)) {
                 Some(drawing) => View::Drawing(drawing),
                 None => {
                     self.embeds.remove(first);

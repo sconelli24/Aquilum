@@ -26,6 +26,7 @@ pub enum Part {
     Dataview,
     Book,
     Math,
+    Mermaid,
     Image,
     /// A note shown inside the note: its link is written, so the caret on it must show it.
     Note,
@@ -38,7 +39,7 @@ impl Part {
             Part::Inline | Part::Tag | Part::Bullet | Part::Task => Reveal::Touch,
             Part::Heading | Part::Quote | Part::Rule | Part::CalloutName => Reveal::Line,
             Part::Setext | Part::Fence | Part::Callout | Part::Dataview | Part::Book => Reveal::Block,
-            Part::Math => Reveal::Below,
+            Part::Math | Part::Mermaid => Reveal::Below,
             Part::Image => Reveal::Above,
             // The link above and the card below it, from the moment the caret touches the line (like a formula).
             Part::Note => Reveal::Below,

@@ -31,6 +31,12 @@ const DATAVIEW: &[&str] = &[
     "and", "as", "asc", "by", "calendar", "desc", "flatten", "from", "group", "id", "limit", "list", "not", "or", "sort", "table", "task", "where", "without", "once",
 ];
 const LUA: &[&str] = &["and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"];
+const MERMAID: &[&str] = &[
+    "graph", "flowchart", "subgraph", "end", "direction", "style", "classDef", "class", "linkStyle", "click",
+    "sequenceDiagram", "participant", "actor", "activate", "deactivate", "Note", "loop", "alt", "else", "opt", "par", "and", "rect",
+    "stateDiagram", "state", "classDiagram", "erDiagram", "mindmap", "pie", "title", "showData",
+    "as", "over", "left", "right", "of", "TB", "TD", "BT", "LR", "RL",
+];
 
 impl Lang {
     pub fn from_info(info: &str) -> Option<Lang> {
@@ -49,6 +55,7 @@ impl Lang {
             "yaml" | "yml" | "toml" | "ini" => Lang::Yaml,
             "html" | "xml" | "svg" | "vue" => Lang::Markup,
             "lua" => Lang::Lua,
+            "mermaid" | "mmd" => Lang::Mermaid,
             _ => return None,
         })
     }
@@ -64,6 +71,7 @@ impl Lang {
             Lang::Sql => SQL,
             Lang::Lua => LUA,
             Lang::Dataview => DATAVIEW,
+            Lang::Mermaid => MERMAID,
             Lang::Css | Lang::Json | Lang::Yaml | Lang::Markup | Lang::Math => &[],
         }
     }
@@ -73,6 +81,7 @@ impl Lang {
             Lang::Python | Lang::Shell | Lang::Yaml => &["#"],
             Lang::Sql | Lang::Lua => &["--"],
             Lang::Dataview => &["//"],
+            Lang::Mermaid => &["%%"],
             Lang::Markup => &["<!--"],
             Lang::Json => &[],
             _ => &["//", "/*"],

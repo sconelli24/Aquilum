@@ -25,7 +25,7 @@ impl Document {
             i = self.row_start(i);
             until = self.row_end(until - 1) + 1;
         }
-        while i > 0 && (self.heights.fold(i) == Fold::Member || self.inside(i) && matches!(self.blocks.get(i).1, Block::Code { first: false, lang: Some(Lang::Math), .. })) {
+        while i > 0 && (self.heights.fold(i) == Fold::Member || self.inside(i) && matches!(self.blocks.get(i).1, Block::Code { first: false, lang: Some(Lang::Math | Lang::Mermaid), .. })) {
             i -= 1;
         }
         let mut top = self.top(i);

@@ -99,7 +99,7 @@ pub(super) fn editor(config: &AppConfig) -> Vec<Block> {
             rows: vec![row(
                 t("settings.editor.maxWidth"),
                 Some(t("settings.editor.maxWidthHint")),
-                Control::Number(Number::new(f64::from(e.max_width_ch), 40.0, 120.0, 1.0)),
+                Control::Number(Number::new(f64::from(e.max_width_ch), 40.0, 160.0, 1.0)),
                 |c, v| c.editor.max_width_ch = number(v) as u32,
             )],
         },

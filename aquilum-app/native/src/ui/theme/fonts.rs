@@ -73,7 +73,7 @@ pub fn editor_font_settings() -> Arc<EditorFont> {
             size: size::EDITOR_FONT_SIZE as f32,
             weight: number::EDITOR_FONT_WEIGHT as f32,
             line_height: number::EDITOR_LINE_HEIGHT as f32,
-            max_width_ch: 65,
+            max_width_ch: 82,
         })
     })
 }

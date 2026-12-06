@@ -72,3 +72,29 @@ fn clicks_in_a_table_cell_place_caret_word_and_cell() {
         assert_eq!(anchor..caret, expected, "clicks: {count}");
     }
 }
+
+#[test]
+fn mermaid_block_folds_to_drawing_and_reveals_below_when_selected() {
+    use masonry::core::StyleSet;
+    use masonry::parley::{FontContext, LayoutContext};
+    use super::super::embed::View;
+
+    let lay = |mut doc: super::Document, sel: Option<std::ops::Range<usize>>| {
+        doc.keep = (0.0, 10_000.0);
+        doc.layout(&mut FontContext::default(), &mut LayoutContext::new(), &StyleSet::new(16.0), Some(600.0), None, sel);
+        doc
+    };
+
+    let src = "Before\n\n```mermaid\ngraph TD\n  A --> B\n```\n\nAfter";
+    let closed = lay(markdown(src), None);
+    let head = 2;
+    assert_eq!(closed.paragraph(head).fold, Fold::Head);
+    assert!(matches!(closed.paragraph(head).embed.map(|e| &e.view), Some(View::Drawing(_))));
+    assert_eq!(closed.paragraph(head + 1).fold, Fold::Member);
+
+    let inside = src.find("A --> B").unwrap();
+    let opened = lay(markdown(src), Some(inside..inside));
+    assert_eq!(opened.paragraph(head).fold, Fold::None);
+    assert_eq!(opened.paragraph(head + 3).fold, Fold::Below);
+    assert!(matches!(opened.paragraph(head).embed.map(|e| &e.view), Some(View::Drawing(_))));
+}

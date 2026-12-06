@@ -79,6 +79,7 @@ impl Default for FontSettings {
 pub struct EditorSettings {
     pub line_height: f32,
     pub max_width_ch: u32,
+    pub width_default_version: u32,
     pub smart_dashes: bool,
     pub list_callouts: bool,
     pub colored_tags: bool,
@@ -96,7 +97,8 @@ impl Default for EditorSettings {
     fn default() -> Self {
         Self {
             line_height: 1.8,
-            max_width_ch: 65,
+            max_width_ch: 82,
+            width_default_version: 1,
             smart_dashes: true,
             list_callouts: true,
             colored_tags: true,

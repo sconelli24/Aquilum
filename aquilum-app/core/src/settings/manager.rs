@@ -64,14 +64,21 @@ fn parse(content: &str) -> Result<AppConfig, serde_json::Error> {
     let saved: Value = serde_json::from_str(content)?;
     // Before the accent followed the theme, a color chosen by hand was the accent: keep it manual.
     let chose_by_hand = saved.pointer("/ui/primaryColor").and_then(Value::as_str).is_some_and(|color| !color.eq_ignore_ascii_case(&AppConfig::default().ui.primary_color)) && saved.pointer("/ui/accentAuto").is_none();
+    let legacy_width = saved.pointer("/editor/widthDefaultVersion").is_none();
     overlay(&mut merged, saved);
     let mut config: AppConfig = serde_json::from_value(merged)?;
     if chose_by_hand {
         config.ui.accent_auto = false;
     }
+    if legacy_width && config.editor.max_width_ch == 65 {
+        config.editor.max_width_ch = 82;
+    }
     // The red theme of 0.3.23 and the night mode no longer exist: both open as the dark theme.
     if matches!(config.ui.theme.as_str(), "red" | "night") {
         config.ui.theme = "dark".into();
+    }
+    if config.ui.light_theme == "paper-legal" {
+        config.ui.light_theme = "light".into();
     }
     Ok(config)
 }
@@ -156,11 +163,23 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_profile_starts_with_small_fonts_and_a_65_character_column() {
+    fn a_fresh_profile_starts_with_small_fonts_and_an_82_character_column() {
         let dir = tempfile::tempdir().unwrap();
         let config = SettingsManager::new(dir.path()).get_config();
-        assert_eq!((config.ui.font.font_size_base, config.editor.font.font_size_base, config.editor.max_width_ch), (14, 16, 65));
+        assert_eq!((config.ui.font.font_size_base, config.editor.font.font_size_base, config.editor.max_width_ch), (14, 16, 82));
         assert_eq!((config.editor.font.font_family.as_str(), config.ui.font.font_family.as_str()), ("iA Writer Mono", "Inter"));
+    }
+
+    #[test]
+    fn legacy_default_editor_width_migrates_to_82_unless_customized_or_already_migrated() {
+        let open = |json: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("settings.json"), json).unwrap();
+            SettingsManager::new(dir.path()).get_config()
+        };
+        assert_eq!(open(r#"{"editor":{"maxWidthCh":65}}"#).editor.max_width_ch, 82);
+        assert_eq!(open(r#"{"editor":{"maxWidthCh":70}}"#).editor.max_width_ch, 70);
+        assert_eq!(open(r#"{"editor":{"maxWidthCh":65,"widthDefaultVersion":1}}"#).editor.max_width_ch, 65);
     }
 
     #[test]
@@ -170,6 +189,14 @@ mod tests {
         let config = SettingsManager::new(dir.path()).get_config();
         assert_eq!(config.editor.max_width_ch, 70);
         assert_eq!((config.editor.font.font_size_base, config.editor.font.font_family.as_str()), (16, "iA Writer Mono"));
+    }
+
+    #[test]
+    fn removed_paper_legal_theme_falls_back_to_light() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), r#"{"ui":{"lightTheme":"paper-legal"}}"#).unwrap();
+        let config = SettingsManager::new(dir.path()).get_config();
+        assert_eq!(config.ui.light_theme, "light");
     }
 
     #[test]

@@ -36,40 +36,6 @@
     --q-calendar-accent: var(--q-pp-red);
 }
 
-[data-theme="paper-legal"] {
-    color-scheme: light;
-    --q-theme-name: 'Libreta amarilla';
-    --q-pp-rosewater: #c97a62;
-    --q-pp-flamingo: #c9706a;
-    --q-pp-pink: #b25d8a;
-    --q-pp-mauve: #7b5a9e;
-    --q-pp-red: #b0261f;
-    --q-pp-maroon: #b5443c;
-    --q-pp-peach: #c2641e;
-    --q-pp-yellow: #a97d00;
-    --q-pp-green: #4c8a2f;
-    --q-pp-teal: #2a8579;
-    --q-pp-sky: #3589a8;
-    --q-pp-sapphire: #2f7d96;
-    --q-pp-blue: #1f4e96;
-    --q-pp-lavender: #4f60b3;
-    --q-pp-text: #2a2a3a;
-    --q-pp-subtext1: #3d3d4f;
-    --q-pp-subtext0: #57576a;
-    --q-pp-overlay2: #6d6d7e;
-    --q-pp-overlay1: #8a8a97;
-    --q-pp-overlay0: #a2a2ad;
-    --q-pp-surface2: #d1c27a;
-    --q-pp-surface1: #ddcf8c;
-    --q-pp-surface0: #e9db9a;
-    --q-pp-base: #f9ec9e;
-    --q-pp-mantle: #f0df86;
-    --q-pp-crust: #e4d26c;
-    --q-pp-accent: #1f4e96;
-    --q-calendar-bg: #fff9cf;
-    --q-calendar-accent: var(--q-pp-red);
-}
-
 [data-theme="paper-kraft"] {
     color-scheme: light;
     --q-theme-name: 'Papel kraft';
@@ -241,7 +207,6 @@
 }
 
 [data-theme="paper-notebook"],
-[data-theme="paper-legal"],
 [data-theme="paper-kraft"],
 [data-theme="paper-washi"],
 [data-theme="paper-pastel"] {

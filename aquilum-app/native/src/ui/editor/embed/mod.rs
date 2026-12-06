@@ -3,6 +3,7 @@ mod dataview;
 mod drawing;
 mod math;
 pub mod media;
+mod mermaid;
 mod metrics;
 mod note;
 pub mod panel;
@@ -19,6 +20,7 @@ pub use dataview::dataview;
 pub use drawing::{Action, Drawing};
 pub use math::{Formula, formula, math};
 pub use media::{MediaHit, MediaOverlay, MediaView};
+pub use mermaid::mermaid;
 pub use note::{BUTTON_ROOM as NOTE_BUTTON_ROOM, Body as NoteBody, note};
 pub use spec::{Font, Spec};
 
