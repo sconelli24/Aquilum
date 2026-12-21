@@ -19,7 +19,7 @@ fn mount(widget: NewWidget<impl Widget + ?Sized>, width: u32, height: u32) -> Re
     root
 }
 
-pub(super) fn unfocused(editor: TextEditor, width: u32, height: u32) -> RenderRoot {
+pub(in crate::ui::editor) fn unfocused(editor: TextEditor, width: u32, height: u32) -> RenderRoot {
     mount(NewWidget::new(editor).with_tag(TAG).erased(), width, height)
 }
 

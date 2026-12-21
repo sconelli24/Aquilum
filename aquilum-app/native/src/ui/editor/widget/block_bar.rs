@@ -9,6 +9,12 @@ impl TextEditor {
         match (p.fold, p.embed.map(|embed| &embed.view)) {
             (Fold::Head, Some(View::Drawing(drawing))) => drawing.scrollbar(self.embed_x(i), self.doc.top(i), self.embed_scroll_x(start)),
             (Fold::Head, _) => None,
+            (Fold::Below, _) if p.block.is_code() => {
+                let code = self.code(i, self.doc.markdown.as_ref()?);
+                let first_start = self.doc.paragraph(code.first).start;
+                let Some(View::Drawing(drawing)) = self.doc.paragraph(code.first).embed.map(|e| &e.view) else { return None };
+                drawing.scrollbar(self.embed_x(code.first), code.panel.y1 - drawing.height, self.embed_scroll_x(first_start))
+            }
             _ if p.block.is_code() => self.code_span(&self.code(i, self.doc.markdown.as_ref()?)),
             _ => None,
         }
@@ -16,17 +22,37 @@ impl TextEditor {
 
     fn block_under(&self, point: Point) -> Option<(usize, Span)> {
         let p = self.doc.paragraph(self.index_at(point)?);
-        let start = if p.fold == Fold::Head { p.start } else { self.doc.paragraph(self.code_at(point)?.first).start };
+        let start = if p.fold == Fold::Head {
+            p.start
+        } else {
+            let code = self.code_at(point)?;
+            let in_preview = self.doc.paragraph(code.last).fold == Fold::Below
+                && self
+                    .doc
+                    .paragraph(code.first)
+                    .embed
+                    .is_some_and(|e| matches!(e.view, View::Drawing(_)) && point.y >= code.panel.y1 - e.view.height());
+            if in_preview {
+                self.doc.paragraph(code.last).start
+            } else {
+                self.doc.paragraph(code.first).start
+            }
+        };
         Some((start, self.block_span(start)?))
     }
 
     fn scroll_block(&mut self, start: usize, x: f64) {
         let i = self.doc.at_offset(start);
-        if self.doc.paragraph(i).fold == Fold::Head {
+        let fold = self.doc.paragraph(i).fold;
+        if fold == Fold::Head {
             self.embed_scrolls.insert(start, x);
         } else if let Some(fonts) = self.doc.markdown.as_ref() {
             let code = self.code(i, fonts);
-            self.scroll_code(&code, x);
+            if fold == Fold::Below {
+                self.embed_scrolls.insert(self.doc.paragraph(code.first).start, x);
+            } else {
+                self.scroll_code(&code, x);
+            }
         }
     }
 

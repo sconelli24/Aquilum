@@ -333,19 +333,62 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
     for i in 1..n {
         col_x[i] = col_x[i - 1] + min_gap[i - 1];
     }
-    let natural_w = col_x[n - 1] + part_widths[n - 1] / 2.0 + PAD;
-    let (scale, card_w, _, dx, _) = super::fit_card(available, natural_w, 120.0, 120.0);
-    for x in &mut col_x {
-        *x += dx;
-    }
 
-    // Track Y positions, activations, and fragment frames.
+    // Measure horizontal overhangs from side notes, wide Over notes, self-messages, and nested frames.
+    let mut min_content_x = col_x[0] - part_widths[0] / 2.0 - 16.0;
+    let mut max_content_x = col_x[n - 1] + part_widths[n - 1] / 2.0 + 16.0;
+    let mut cur_depth = 0usize;
+    let mut max_depth = 0usize;
+    for (idx, ev) in seq.events.iter().enumerate() {
+        match ev {
+            Event::BlockStart { .. } => {
+                cur_depth += 1;
+                max_depth = max_depth.max(cur_depth);
+            }
+            Event::BlockEnd => {
+                cur_depth = cur_depth.saturating_sub(1);
+            }
+            Event::Note { pos, a, b, .. } => {
+                if let Some((layout, _)) = &msg_layouts[idx] {
+                    let nw = (f64::from(layout.width()) + 20.0).max(64.0);
+                    match pos {
+                        NotePos::LeftOf => min_content_x = min_content_x.min(col_x[*a] - nw - 16.0),
+                        NotePos::RightOf => max_content_x = max_content_x.max(col_x[*a] + 16.0 + nw),
+                        NotePos::Over => {
+                            let lo = col_x[(*a).min(*b)];
+                            let hi = col_x[(*a).max(*b)];
+                            let cx = (lo + hi) / 2.0;
+                            let w = nw.max(hi - lo + 32.0);
+                            min_content_x = min_content_x.min(cx - w / 2.0);
+                            max_content_x = max_content_x.max(cx + w / 2.0);
+                        }
+                    }
+                }
+            }
+            Event::Message { from, to, .. } if from == to => {
+                let lbl_w = msg_layouts[idx].as_ref().map_or(0.0, |(l, _)| f64::from(l.width()) + 12.0);
+                max_content_x = max_content_x.max(col_x[*from] + SELF_W.max(lbl_w));
+            }
+            _ => {}
+        }
+    }
+    let frame_extra = max_depth as f64 * 10.0;
+    min_content_x -= frame_extra;
+    max_content_x += frame_extra;
+
+    let left_shift = (PAD - min_content_x).max(0.0);
+    for x in &mut col_x {
+        *x += left_shift;
+    }
+    let natural_w = (max_content_x + left_shift + PAD).max(col_x[n - 1] + part_widths[n - 1] / 2.0 + PAD);
+
+    // Track Y positions, activations, and fragment frames in natural coordinates first.
     let mut y = PAD + head_h + ROW_GAP;
     let mut items = Vec::new();
     let mut active_stacks: Vec<Vec<f64>> = vec![Vec::new(); n];
     let mut activation_rects: Vec<Rect> = Vec::new();
-    let mut block_stack: Vec<(String, String, f64, Vec<(f64, String)>)> = Vec::new();
-    let mut finished_blocks: Vec<(String, String, f64, f64, Vec<(f64, String)>)> = Vec::new();
+    let mut block_stack: Vec<(usize, String, String, f64, Vec<(f64, String)>)> = Vec::new();
+    let mut finished_blocks: Vec<(usize, String, String, f64, f64, Vec<(f64, String)>)> = Vec::new();
 
     for (idx, ev) in seq.events.iter().enumerate() {
         match ev {
@@ -360,19 +403,20 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
             }
             Event::BlockStart { kind, label } => {
                 y += 10.0;
-                block_stack.push((kind.clone(), label.clone(), y, Vec::new()));
+                let depth = block_stack.len();
+                block_stack.push((depth, kind.clone(), label.clone(), y, Vec::new()));
                 y += 28.0;
             }
             Event::BlockElse { label } => {
                 if let Some(top) = block_stack.last_mut() {
-                    top.3.push((y, label.clone()));
+                    top.4.push((y, label.clone()));
                     y += 26.0;
                 }
             }
             Event::BlockEnd => {
-                if let Some((kind, label, start_y, dividers)) = block_stack.pop() {
+                if let Some((depth, kind, label, start_y, dividers)) = block_stack.pop() {
                     y += 8.0;
-                    finished_blocks.push((kind, label, start_y, y, dividers));
+                    finished_blocks.push((depth, kind, label, start_y, y, dividers));
                     y += 12.0;
                 }
             }
@@ -456,12 +500,15 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
             activation_rects.push(Rect::new(ax, start_y, ax + ACT_W, y));
         }
     }
-    while let Some((kind, label, start_y, dividers)) = block_stack.pop() {
-        finished_blocks.push((kind, label, start_y, y, dividers));
+    while let Some((depth, kind, label, start_y, dividers)) = block_stack.pop() {
+        finished_blocks.push((depth, kind, label, start_y, y, dividers));
     }
 
     let bottom_box_y = y + 6.0;
     let total_h = bottom_box_y + head_h + PAD;
+    let (scale, card_w, card_h, dx, dy) = super::fit_card(available, natural_w, total_h, 120.0);
+    let shift = Vec2::new(dx, dy);
+    let aff = masonry::kurbo::Affine::translate(shift);
 
     // Build final draw list in Z-order: lifelines -> fragment boxes -> activations -> participants -> message items.
     let mut draw = Vec::new();
@@ -469,7 +516,7 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
     // 1. Lifelines
     for i in 0..n {
         let top_y = PAD + head_h;
-        let line = Line::new((col_x[i], top_y), (col_x[i], bottom_box_y)).to_path(0.1);
+        let line = Line::new((col_x[i] + dx, top_y + dy), (col_x[i] + dx, bottom_box_y + dy)).to_path(0.1);
         draw.push(Item::Shape {
             path: line,
             fill: None,
@@ -477,11 +524,13 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
         });
     }
 
-    // 2. Fragment boxes
-    let frame_left = (col_x[0] - part_widths[0] / 2.0 - 12.0).max(PAD * 0.5);
-    let frame_right = (col_x[n - 1] + part_widths[n - 1] / 2.0 + 12.0).min(card_w / scale - PAD * 0.5);
-    for (kind, label, y0, y1, dividers) in finished_blocks {
-        let rect = Rect::new(frame_left, y0, frame_right, y1);
+    // 2. Fragment boxes (outermost first, inset by nesting depth)
+    finished_blocks.sort_by_key(|b| b.0);
+    let base_left = (col_x[0] - part_widths[0] / 2.0 - 14.0 - frame_extra).max(PAD * 0.5);
+    let base_right = (col_x[n - 1] + part_widths[n - 1] / 2.0 + 14.0 + frame_extra).min(natural_w - PAD * 0.5);
+    for (depth, kind, label, y0, y1, dividers) in finished_blocks {
+        let inset = depth as f64 * 10.0;
+        let rect = Rect::new(base_left + inset, y0, (base_right - inset).max(base_left + inset + 60.0), y1) + shift;
         draw.push(Item::Shape {
             path: rect.to_rounded_rect(6.0).to_path(0.1),
             fill: Some(Paint::Tone(Tone::SubgraphBg)),
@@ -501,16 +550,17 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
             let lbl_layout = make(&Spec::plain(&lbl_text, Font::Ui(11), markdown::SECONDARY));
             draw.push(Item::Text(Point::new(tab.x1 + 8.0, tab.y0 + 3.0), lbl_layout, lbl_text));
         }
-        for (dy, d_lbl) in dividers {
+        for (div_y, d_lbl) in dividers {
+            let sy = div_y + dy;
             draw.push(Item::Shape {
-                path: Line::new((rect.x0, dy), (rect.x1, dy)).to_path(0.1),
+                path: Line::new((rect.x0, sy), (rect.x1, sy)).to_path(0.1),
                 fill: None,
                 stroke: Some((Paint::Tone(Tone::SubgraphStroke), Stroke::new(1.0).with_dashes(0.0, [4.0, 4.0]))),
             });
             if !d_lbl.is_empty() {
                 let txt = format!("[{d_lbl}]");
                 let dl = make(&Spec::plain(&txt, Font::Ui(11), markdown::SECONDARY));
-                draw.push(Item::Text(Point::new(rect.x0 + 8.0, dy + 4.0), dl, txt));
+                draw.push(Item::Text(Point::new(rect.x0 + 8.0, sy + 4.0), dl, txt));
             }
         }
     }
@@ -518,7 +568,7 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
     // 3. Activations
     for r in activation_rects {
         draw.push(Item::Shape {
-            path: r.to_rounded_rect(2.0).to_path(0.1),
+            path: (r + shift).to_rounded_rect(2.0).to_path(0.1),
             fill: Some(Paint::Tone(Tone::AccentSubtle)),
             stroke: Some((Paint::Tone(Tone::NodeStroke), Stroke::new(1.2))),
         });
@@ -527,14 +577,23 @@ fn layout_and_draw(seq: &Sequence, available: f64, make: &mut dyn FnMut(&Spec) -
     // 4. Participant headers & footers
     for (i, part) in seq.participants.iter().enumerate() {
         for base_y in [PAD, bottom_box_y] {
-            draw_participant(&mut draw, part, &part_layouts[i], part_widths[i], col_x[i], base_y, head_h);
+            draw_participant(&mut draw, part, &part_layouts[i], part_widths[i], col_x[i] + dx, base_y + dy, head_h);
         }
     }
 
-    // 5. Messages and notes
-    draw.extend(items);
+    // 5. Messages and notes (shifted by dx, dy)
+    for item in items {
+        let shifted = match item {
+            Item::Shape { mut path, fill, stroke } => {
+                path.apply_affine(aff);
+                Item::Shape { path, fill, stroke }
+            }
+            Item::Text(p, layout, text) => Item::Text(p + shift, layout, text),
+            other => other,
+        };
+        draw.push(shifted);
+    }
 
-    let (_, _, card_h, _, _) = super::fit_card(available, natural_w, total_h, 120.0);
     let mut drawing = Drawing::card(available.max(1.0), card_h, draw);
     drawing.width = card_w;
     drawing.scale = scale;

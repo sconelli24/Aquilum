@@ -15,20 +15,24 @@ pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Draw
 
     let mut items = Vec::new();
 
-    // 1. Subgraphs
+    // 1. Subgraph containers (outermost first; nested subgraphs use dashed borders for visual hierarchy)
     for sg in &placed.subgraphs {
         let rect = sg.rect + shift;
-        let path = rect.to_rounded_rect(10.0).to_path(TOL);
+        let radius = if sg.depth == 0 { 10.0 } else { 8.0 };
+        let path = rect.to_rounded_rect(radius).to_path(TOL);
+        let stroke = if sg.depth == 0 {
+            Stroke::new(1.4)
+        } else {
+            Stroke::new(1.2).with_dashes(0.0, [5.0, 4.0])
+        };
         items.push(Item::Shape {
             path,
             fill: Some(Paint::Tone(Tone::SubgraphBg)),
-            stroke: Some((Paint::Tone(Tone::SubgraphStroke), Stroke::new(1.2))),
+            stroke: Some((Paint::Tone(Tone::SubgraphStroke), stroke)),
         });
-        let title_pos = Point::new(rect.x0 + 12.0, rect.y0 + 8.0);
-        items.push(Item::Text(title_pos, sg.title_layout.clone(), sg.title.clone()));
     }
 
-    // 2. Edge strokes (drawn behind nodes)
+    // 2. Edge strokes (drawn behind nodes and subgraph title pills)
     for edge in &placed.edges {
         if edge.style == LineStyle::Invisible {
             continue;
@@ -46,6 +50,28 @@ pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Draw
             fill: None,
             stroke: Some((Paint::Tone(Tone::Edge), stroke)),
         });
+    }
+
+    // 2.5. Subgraph titles (drawn above edges so crossing connectors never strike through labels)
+    for sg in &placed.subgraphs {
+        let rect = sg.rect + shift;
+        let title_pos = Point::new(rect.x0 + 12.0, rect.y0 + 8.0);
+        let tw = f64::from(sg.title_layout.width());
+        let th = f64::from(sg.title_layout.height());
+        let badge = masonry::kurbo::Rect::new(
+            title_pos.x - 4.0,
+            title_pos.y - 2.0,
+            title_pos.x + tw + 4.0,
+            title_pos.y + th + 2.0,
+        )
+        .to_rounded_rect(4.0)
+        .to_path(TOL);
+        items.push(Item::Shape {
+            path: badge,
+            fill: Some(Paint::Tone(Tone::EdgeLabelBg)),
+            stroke: None,
+        });
+        items.push(Item::Text(title_pos, sg.title_layout.clone(), sg.title.clone()));
     }
 
     // 3. Nodes

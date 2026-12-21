@@ -12,11 +12,11 @@ pub(super) const COPIED: std::time::Duration = std::time::Duration::from_millis(
 
 pub(super) struct Code {
     pub(super) first: usize,
-    last: usize,
+    pub(super) last: usize,
     header: bool,
     digits: usize,
     body: RangeInclusive<usize>,
-    panel: Rect,
+    pub(super) panel: Rect,
     area: Rect,
 }
 
@@ -133,7 +133,8 @@ impl TextEditor {
             if code.header {
                 painter.fill(Rect::new(code.panel.x0, y - size::BORDER_1, code.panel.x1, y), theme::current().border_subtle).draw();
             }
-            preview.paint(painter, self.embed_x(code.first), y, 0.0, palette, None, None);
+            preview.paint(painter, self.embed_x(code.first), y, self.embed_scroll_x(start), palette, None, None);
+            self.paint_block_bar(painter, self.doc.paragraph(code.last).start);
         }
         let baseline = |layout: &Layout<BrushIndex>| layout.lines().next().map_or(0.0, |line| f64::from(line.metrics().baseline));
         for j in self.shown(&code.body).filter(|_| code.digits > 0) {

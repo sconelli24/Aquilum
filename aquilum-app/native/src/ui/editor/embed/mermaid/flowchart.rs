@@ -157,7 +157,11 @@ fn parse_subgraph_header(rest: &str, index: usize) -> (String, String) {
         }
     }
     let clean = clean_label(trimmed);
-    let id = trimmed.split_whitespace().next().unwrap_or("sg").to_owned();
+    let id = if trimmed.starts_with('"') || trimmed.starts_with('\'') {
+        format!("subgraph_{index}")
+    } else {
+        trimmed.split_whitespace().next().unwrap_or("sg").to_owned()
+    };
     (id, clean)
 }
 
@@ -179,6 +183,7 @@ fn strip_comment(line: &str) -> &str {
 fn split_semicolons<'a>(line: &'a str, out: &mut Vec<&'a str>) {
     let bytes = line.as_bytes();
     let mut in_quote = false;
+    let mut in_pipe = false;
     let mut depth = 0usize;
     let mut start = 0;
     for (i, &b) in bytes.iter().enumerate() {
@@ -186,9 +191,10 @@ fn split_semicolons<'a>(line: &'a str, out: &mut Vec<&'a str>) {
             in_quote = !in_quote;
         } else if !in_quote {
             match b {
-                b'[' | b'(' | b'{' => depth += 1,
-                b']' | b')' | b'}' => depth = depth.saturating_sub(1),
-                b';' if depth == 0 => {
+                b'|' if depth == 0 => in_pipe = !in_pipe,
+                b'[' | b'(' | b'{' if !in_pipe => depth += 1,
+                b']' | b')' | b'}' if !in_pipe => depth = depth.saturating_sub(1),
+                b';' if depth == 0 && !in_pipe && !is_entity_semicolon(line, i) => {
                     let piece = line[start..i].trim();
                     if !piece.is_empty() {
                         out.push(piece);
@@ -203,6 +209,13 @@ fn split_semicolons<'a>(line: &'a str, out: &mut Vec<&'a str>) {
     if !tail.is_empty() {
         out.push(tail);
     }
+}
+
+fn is_entity_semicolon(line: &str, semi: usize) -> bool {
+    let prefix = &line[..semi];
+    let Some(marker) = prefix.rfind(['&', '#']) else { return false };
+    let body = &prefix[marker + 1..];
+    !body.is_empty() && body.len() <= 10 && body.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'#')
 }
 
 fn attach_subgraph(graph: &mut Graph, stack: &[usize], node: usize) {
@@ -303,6 +316,14 @@ fn parse_single_node(s: &str, pos: &mut usize, graph: &mut Graph, stack: &[usize
     let id_start = *pos;
     let mut id_end = id_start;
     for (off, ch) in rest.char_indices() {
+        let tail = &rest[off..];
+        if tail.starts_with("--")
+            || tail.starts_with("-.")
+            || tail.starts_with("==")
+            || tail.starts_with("~~")
+        {
+            break;
+        }
         if is_id_char(ch) {
             id_end = id_start + off + ch.len_utf8();
         } else {
@@ -372,6 +393,40 @@ fn starts_like_edge(s: &str) -> bool {
 }
 
 fn parse_node_shape(s: &str) -> Option<(NodeShape, String, usize)> {
+    // Disambiguate `[/.../]` (Parallelogram) vs `[/...\]` (Trapezoid) by earliest closing delimiter.
+    if let Some(after_open) = s.strip_prefix("[/") {
+        let p = find_closing(after_open, None, "/]");
+        let t = find_closing(after_open, None, "\\]");
+        match (p, t) {
+            (Some(pe), Some(te)) if te < pe => {
+                return Some((NodeShape::Trapezoid, clean_label(&after_open[..te]), 2 + te + 2));
+            }
+            (Some(pe), _) => {
+                return Some((NodeShape::Parallelogram, clean_label(&after_open[..pe]), 2 + pe + 2));
+            }
+            (None, Some(te)) => {
+                return Some((NodeShape::Trapezoid, clean_label(&after_open[..te]), 2 + te + 2));
+            }
+            (None, None) => {}
+        }
+    }
+    if let Some(after_open) = s.strip_prefix("[\\") {
+        let p = find_closing(after_open, None, "\\]");
+        let t = find_closing(after_open, None, "/]");
+        match (p, t) {
+            (Some(pe), Some(te)) if te < pe => {
+                return Some((NodeShape::TrapezoidAlt, clean_label(&after_open[..te]), 2 + te + 2));
+            }
+            (Some(pe), _) => {
+                return Some((NodeShape::ParallelogramAlt, clean_label(&after_open[..pe]), 2 + pe + 2));
+            }
+            (None, Some(te)) => {
+                return Some((NodeShape::TrapezoidAlt, clean_label(&after_open[..te]), 2 + te + 2));
+            }
+            (None, None) => {}
+        }
+    }
+
     const DELIMS: &[(&str, &str, NodeShape)] = &[
         ("(((", ")))", NodeShape::DoubleCircle),
         ("((", "))", NodeShape::Circle),
@@ -379,10 +434,6 @@ fn parse_node_shape(s: &str) -> Option<(NodeShape, String, usize)> {
         ("[[", "]]", NodeShape::Subroutine),
         ("[(", ")]", NodeShape::Cylinder),
         ("{{", "}}", NodeShape::Hexagon),
-        ("[/", "/]", NodeShape::Parallelogram),
-        ("[\\", "\\]", NodeShape::ParallelogramAlt),
-        ("[/", "\\]", NodeShape::Trapezoid),
-        ("[\\", "/]", NodeShape::TrapezoidAlt),
         ("[", "]", NodeShape::Rect),
         ("(", ")", NodeShape::Rounded),
         ("{", "}", NodeShape::Diamond),
@@ -390,7 +441,9 @@ fn parse_node_shape(s: &str) -> Option<(NodeShape, String, usize)> {
     ];
     for &(open, close, shape) in DELIMS {
         if let Some(after_open) = s.strip_prefix(open) {
-            if let Some(end) = find_closing(after_open, close) {
+            let nest = (open.len() == 1 && close.len() == 1 && open != ">" && open != close)
+                .then(|| open.chars().next().unwrap());
+            if let Some(end) = find_closing(after_open, nest, close) {
                 let raw = &after_open[..end];
                 return Some((shape, clean_label(raw), open.len() + end + close.len()));
             }
@@ -399,17 +452,25 @@ fn parse_node_shape(s: &str) -> Option<(NodeShape, String, usize)> {
     None
 }
 
-fn find_closing(s: &str, close: &str) -> Option<usize> {
+fn find_closing(s: &str, nest_open: Option<char>, close: &str) -> Option<usize> {
     let mut in_quote = false;
     let mut prev_bs = false;
+    let mut depth = 0usize;
     for (i, ch) in s.char_indices() {
         if ch == '"' && !prev_bs {
             in_quote = !in_quote;
             prev_bs = false;
             continue;
         }
-        if !in_quote && s[i..].starts_with(close) {
-            return Some(i);
+        if !in_quote {
+            if nest_open == Some(ch) {
+                depth += 1;
+            } else if s[i..].starts_with(close) {
+                if depth == 0 {
+                    return Some(i);
+                }
+                depth -= 1;
+            }
         }
         prev_bs = ch == '\\';
     }
@@ -427,11 +488,11 @@ fn parse_edge_op(s: &str, pos: &mut usize) -> Option<EdgeOp> {
     // 2. Check standard compact edge operators
     if let Some((op, len)) = parse_compact_edge(rest) {
         *pos += len;
-        // Optional `|label|` immediately after compact operator
+        // Optional `|label|` immediately after compact operator (respecting quotes inside `|...|`)
         skip_ws(s, pos);
         let label = if s[*pos..].starts_with('|') {
             let inner = &s[*pos + 1..];
-            if let Some(end) = inner.find('|') {
+            if let Some(end) = find_closing(inner, None, "|") {
                 let text = clean_label(&inner[..end]);
                 *pos += 1 + end + 1;
                 Some(text)

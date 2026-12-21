@@ -177,6 +177,233 @@ flowchart LR
     assert!(outer_back.path.bounding_box().y1 > portal_edge.path.bounding_box().y1, "Outer back-edge should route below Portal channel");
 
     let d = render_with_fonts(src, 820.0).expect("rendered");
-    assert!(d.scale <= 1.0 && d.scale >= 0.52, "unexpected scale {}", d.scale);
+    assert!(d.scale <= 1.0 && d.scale >= 0.72, "unexpected scale {}", d.scale);
     assert!(d.height >= 150.0, "expected generous vertical height, got {}", d.height);
+}
+
+#[test]
+fn nested_vpc_subgraphs_have_no_overlaps_and_clean_edge_labels() {
+    let src = r#"flowchart TB
+    Internet(("Internet"))
+    VPN["Clientes VPN Remotos<br/>wg-vpn: 10.24.100.0/24<br/>Admins: .16/28 | Empleados: .128/25"]
+
+    subgraph VPCA["VPC A: Operaciones (10.24.8.0/21) — Con IGW"]
+        IGW["igw-operaciones"]
+        subgraph Pub["subred-op-pub (10.24.8.0/24)"]
+            GWOp["GW-Operaciones<br/>10.24.8.10 | EIP: 34.230.245.196<br/>wg-vpn: 10.24.100.1 | wg-s2s: 10.24.255.1"]
+        end
+        subgraph DMZ["subred-op-dmz (10.24.9.0/24)"]
+            Rev["Proxy-Reverso (Nginx)<br/>10.24.9.10 :80"]
+            Squid["Proxy-Squid<br/>10.24.9.20 :3128"]
+        end
+        subgraph Back["subred-op-back (10.24.10.0/24)"]
+            W1["Web-Backend-1<br/>10.24.10.10 :80"]
+            W2["Web-Backend-2<br/>10.24.10.11 :80"]
+        end
+    end
+
+    subgraph VPCB["VPC B: Administración (172.24.8.0/21) — SIN IGW"]
+        subgraph AdmGW["subred-adm-gw (172.24.8.0/24)"]
+            GWAdm["GW-Administracion<br/>172.24.8.10 (Sin IP pública)<br/>wg-s2s: 10.24.255.2"]
+        end
+        subgraph AdmApps["subred-adm-apps (172.24.9.0/24)"]
+            Gest["Web-Gestion<br/>172.24.9.10 :80"]
+            VoIP["VoIP-Asterisk<br/>172.24.9.20 :5060/RTP"]
+        end
+        subgraph AdmDB["subred-adm-db (172.24.10.0/24)"]
+            DB["DB-Server (MariaDB)<br/>172.24.10.10 :3306"]
+        end
+    end
+
+    Internet <-->|"HTTP :80"| IGW
+    VPN <-->|"WireGuard UDP :51820"| IGW
+    IGW <--> GWOp
+    GWOp -->|"DNAT :80"| Rev
+    Rev --> W1
+    Rev --> W2
+    GWOp <--> Squid
+    GWOp <==>|"WireGuard Site-to-Site (wg-s2s)<br/>Underlay: VPC Peering /32 solo UDP 51821"| GWAdm
+    GWAdm <--> Gest
+    GWAdm <--> VoIP
+    GWAdm <--> DB"#;
+
+    let lines: Vec<&str> = src.lines().collect();
+    let g = flowchart::parse(&lines).unwrap();
+    assert_eq!(g.nodes.len(), 12);
+    assert_eq!(g.subgraphs.len(), 8);
+    assert_eq!(g.edges.len(), 11);
+
+    let mut fcx = FontContext::new();
+    let mut lcx = LayoutContext::new();
+    let placed = graph_layout::layout(&g, &mut |spec| test_make(&mut fcx, &mut lcx, spec));
+
+    // No pair of nodes may overlap.
+    for i in 0..placed.nodes.len() {
+        for j in (i + 1)..placed.nodes.len() {
+            let inter = placed.nodes[i].rect.intersect(placed.nodes[j].rect);
+            assert!(
+                inter.x1 <= inter.x0 || inter.y1 <= inter.y0,
+                "nodes {i} and {j} overlap: {:?} vs {:?}",
+                placed.nodes[i].rect,
+                placed.nodes[j].rect
+            );
+        }
+    }
+
+    // Sibling subgraphs (same parent) must never overlap each other.
+    for i in 0..placed.subgraphs.len() {
+        for j in (i + 1)..placed.subgraphs.len() {
+            let a = &placed.subgraphs[i];
+            let b = &placed.subgraphs[j];
+            if g.subgraphs[a.id].parent == g.subgraphs[b.id].parent {
+                let inter = a.rect.intersect(b.rect);
+                assert!(
+                    inter.x1 <= inter.x0 || inter.y1 <= inter.y0,
+                    "sibling subgraphs {:?} and {:?} overlap: {:?} vs {:?}",
+                    a.title,
+                    b.title,
+                    a.rect,
+                    b.rect
+                );
+            }
+        }
+    }
+
+    // Every child subgraph must sit strictly inside its parent subgraph.
+    for sg in &placed.subgraphs {
+        if let Some(parent_id) = g.subgraphs[sg.id].parent {
+            let parent = placed.subgraphs.iter().find(|s| s.id == parent_id).expect("parent placed");
+            assert!(
+                sg.rect.x0 >= parent.rect.x0 && sg.rect.x1 <= parent.rect.x1
+                    && sg.rect.y0 >= parent.rect.y0 && sg.rect.y1 <= parent.rect.y1,
+                "child subgraph {:?} {:?} escapes parent {:?} {:?}",
+                sg.title,
+                sg.rect,
+                parent.title,
+                parent.rect
+            );
+        }
+        // Subgraph title must fit inside its box width.
+        assert!(
+            f64::from(sg.title_layout.width()) + 16.0 <= sg.rect.width(),
+            "subgraph title {:?} overflows box width {}",
+            sg.title,
+            sg.rect.width()
+        );
+    }
+
+    // No edge label pill may overlap any node rect or another edge label pill.
+    let pills: Vec<_> = placed
+        .edges
+        .iter()
+        .filter_map(|e| e.label.as_ref().map(|(_, t, r, _)| (t.as_str(), *r)))
+        .collect();
+    assert_eq!(pills.len(), 4);
+    for &(txt, pill) in &pills {
+        for node in &placed.nodes {
+            let inter = pill.intersect(node.rect);
+            assert!(
+                inter.x1 <= inter.x0 || inter.y1 <= inter.y0,
+                "edge pill {txt:?} {pill:?} overlaps node {:?} {:?}",
+                node.label_text,
+                node.rect
+            );
+        }
+    }
+    for i in 0..pills.len() {
+        for j in (i + 1)..pills.len() {
+            let inter = pills[i].1.intersect(pills[j].1);
+            assert!(
+                inter.x1 <= inter.x0 || inter.y1 <= inter.y0,
+                "edge pills {:?} and {:?} overlap: {:?} vs {:?}",
+                pills[i].0,
+                pills[j].0,
+                pills[i].1,
+                pills[j].1
+            );
+        }
+    }
+
+    let d = render_with_fonts(src, 820.0).expect("rendered vpc diagram");
+    assert!(d.scale >= 0.72, "scale should stay readable, got {}", d.scale);
+
+    if let Ok(out) = std::env::var("AQ_OUT") {
+        let md = format!("```mermaid\n{src}\n```");
+        let w = 960u32;
+        let h = (d.height.ceil() as u32 + 80).max(900);
+        let mut root = crate::ui::editor::tests::support::unfocused(
+            crate::ui::editor::TextEditor::new(&md).markdown(),
+            w,
+            h,
+        );
+        let (layers, _) = root.redraw();
+        let mut renderer = crate::render::Renderer::new(2);
+        renderer.render(&layers, w as u16, h as u16, 1.0, crate::ui::theme::background()).unwrap();
+        let dir = std::path::Path::new(&out);
+        let _ = std::fs::create_dir_all(dir);
+        std::fs::write(dir.join("vpc-mermaid.png"), renderer.png()).unwrap();
+    }
+}
+
+#[test]
+fn parses_unspaced_flowchart_edges_nested_parens_and_trapezoids() {
+    let src = "\
+flowchart TD
+    A-->B
+    B-.->C
+    C---D
+    E(Proxy (Nginx)) --> F[/Trap\\] --> G[/Para/]
+    H -->|\"a | b &amp; c\"| I";
+    let lines: Vec<&str> = src.lines().collect();
+    let g = flowchart::parse(&lines).unwrap();
+    assert_eq!(g.nodes.len(), 9);
+    assert_eq!(g.edges.len(), 6);
+    assert_eq!(g.nodes[g.node_index("E").unwrap()].label, "Proxy (Nginx)");
+    assert_eq!(g.nodes[g.node_index("F").unwrap()].shape, NodeShape::Trapezoid);
+    assert_eq!(g.nodes[g.node_index("G").unwrap()].shape, NodeShape::Parallelogram);
+    assert_eq!(g.edges[5].label.as_deref(), Some("a | b &amp; c"));
+}
+
+#[test]
+fn parses_lowercase_er_entities_and_pie_header_title() {
+    let er_src = "erDiagram\n  customer ||--o{ order : places\n  order-item }o--|| product : references";
+    let er_lines: Vec<&str> = er_src.lines().collect();
+    let g = super::er::parse(&er_lines).unwrap();
+    assert_eq!(g.nodes.len(), 4);
+    assert_eq!(g.edges.len(), 2);
+
+    let pie_src = "pie title Распределение\n  \"Код\" : 45\n  \"Тесты\" : 55";
+    let d = render_with_fonts(pie_src, 600.0).expect("pie rendered");
+    assert!(
+        d.items.iter().any(|item| matches!(item, Item::Text(_, _, t) if t == "Распределение")),
+        "pie header title was dropped"
+    );
+}
+
+#[test]
+fn subgraph_direction_override_and_diamond_text_fit() {
+    let src = "\
+flowchart TD
+    Start --> A
+    subgraph Row
+        direction LR
+        A[First] --> B{Very Long Decision<br/>With Two Lines}
+    end
+    B --> End";
+    let lines: Vec<&str> = src.lines().collect();
+    let g = flowchart::parse(&lines).unwrap();
+    let mut fcx = FontContext::new();
+    let mut lcx = LayoutContext::new();
+    let placed = graph_layout::layout(&g, &mut |spec| test_make(&mut fcx, &mut lcx, spec));
+
+    let ra = placed.nodes[g.node_index("A").unwrap()].rect;
+    let rb = placed.nodes[g.node_index("B").unwrap()].rect;
+    assert!(ra.x1 < rb.x0, "subgraph direction LR should lay out A left of B: {ra:?} vs {rb:?}");
+
+    // Diamond inscribed-rectangle condition: tw/W + th/H < 1.0
+    let nb = &placed.nodes[g.node_index("B").unwrap()];
+    let tw = f64::from(nb.label.width());
+    let th = f64::from(nb.label.height());
+    let ratio = tw / nb.rect.width() + th / nb.rect.height();
+    assert!(ratio < 0.95, "diamond text overflows diamond edges: ratio = {ratio}");
 }

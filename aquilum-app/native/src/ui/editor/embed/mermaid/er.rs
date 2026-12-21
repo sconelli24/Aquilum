@@ -102,11 +102,12 @@ fn split_entity_head(s: &str) -> Option<(String, &str)> {
         let end = after.find('"')?;
         return Some((after[..end].to_owned(), after[end + 1..].trim_start()));
     }
-    let idx = s.find(|c: char| c.is_whitespace() || matches!(c, '|' | 'o' | '}' | '{' | '.' | '-'))?;
-    if idx == 0 {
-        return None;
+    for (idx, ch) in s.char_indices() {
+        if idx > 0 && (ch.is_whitespace() || parse_crow_op(&s[idx..]).is_some()) {
+            return Some((s[..idx].to_owned(), s[idx..].trim_start()));
+        }
     }
-    Some((s[..idx].to_owned(), s[idx..].trim_start()))
+    None
 }
 
 fn parse_crow_op(s: &str) -> Option<(ArrowKind, LineStyle, ArrowKind, &str)> {

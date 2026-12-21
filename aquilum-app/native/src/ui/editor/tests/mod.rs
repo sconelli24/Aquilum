@@ -14,5 +14,5 @@ mod scroll;
 mod selection;
 mod suggest;
 mod tags;
-mod support;
+pub(super) mod support;
 mod tables;

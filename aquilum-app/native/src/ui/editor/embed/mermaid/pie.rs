@@ -36,8 +36,22 @@ pub(super) fn render(lines: &[&str], available: f64, make: &mut dyn FnMut(&Spec)
             continue;
         }
         if idx == 0 {
-            if line.to_ascii_lowercase().contains("showdata") {
-                show_data = true;
+            let mut rest = line.get(3..).unwrap_or("").trim();
+            loop {
+                let rest_l = rest.to_ascii_lowercase();
+                if rest_l == "showdata" || rest_l.starts_with("showdata ") || rest_l.starts_with("showdata\t") {
+                    show_data = true;
+                    rest = rest.get(8..).unwrap_or("").trim();
+                    continue;
+                }
+                if rest_l.starts_with("title ") || rest_l.starts_with("title\t") {
+                    let t = clean_label(rest.get(5..).unwrap_or(""));
+                    if !t.is_empty() {
+                        title = Some(t);
+                    }
+                    break;
+                }
+                break;
             }
             continue;
         }

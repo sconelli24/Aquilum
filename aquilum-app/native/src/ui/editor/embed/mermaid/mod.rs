@@ -53,7 +53,7 @@ pub fn mermaid(source: &str, available: f64, make: &mut dyn FnMut(&Spec) -> Layo
     Some(res.unwrap_or_else(|err| error_card(&err, available, make)))
 }
 
-const MIN_FIT_SCALE: f64 = 0.52;
+const MIN_FIT_SCALE: f64 = 0.72;
 const SCROLLBAR_RESERVE: f64 = 20.0;
 
 pub(super) fn fit_card(available: f64, content_w: f64, content_h: f64, min_height: f64) -> (f64, f64, f64, f64, f64) {
