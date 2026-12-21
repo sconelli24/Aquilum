@@ -26,6 +26,8 @@ pub(super) enum Tone {
     NodeStroke,
     SubgraphBg,
     SubgraphStroke,
+    SubgraphNestedBg,
+    SubgraphNestedStroke,
     Edge,
     EdgeLabelBg,
     Info,
@@ -188,7 +190,7 @@ pub(super) fn link_hits(layout: &Layout<BrushIndex>, at: Point, links: &[(Range<
     out
 }
 
-fn color(tone: Tone) -> Color {
+pub(super) fn color(tone: Tone) -> Color {
     let tm = theme::current();
     match tone {
         Tone::Divider => tm.block_divider,
@@ -197,8 +199,10 @@ fn color(tone: Tone) -> Color {
         Tone::CoverBg => tm.book_callout_cover_bg,
         Tone::NodeBg => tm.bg_canvas,
         Tone::NodeStroke => tm.border_accent_subtle,
-        Tone::SubgraphBg => tm.bg_surface_overlay,
-        Tone::SubgraphStroke => tm.border_emphasis,
+        Tone::SubgraphBg => tm.text_primary.multiply_alpha(0.055),
+        Tone::SubgraphStroke => tm.icon_muted.multiply_alpha(0.65),
+        Tone::SubgraphNestedBg => tm.bg_accent_subtle.multiply_alpha(0.55),
+        Tone::SubgraphNestedStroke => tm.icon_accent.multiply_alpha(0.65),
         Tone::Edge => tm.icon_secondary,
         Tone::EdgeLabelBg => tm.bg_surface,
         Tone::Info => tm.bg_info,

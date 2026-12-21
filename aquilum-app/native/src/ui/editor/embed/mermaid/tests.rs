@@ -328,20 +328,34 @@ fn nested_vpc_subgraphs_have_no_overlaps_and_clean_edge_labels() {
     assert!(d.scale >= 0.72, "scale should stay readable, got {}", d.scale);
 
     if let Ok(out) = std::env::var("AQ_OUT") {
+        let _guard = crate::ui::theme::test_lock();
         let md = format!("```mermaid\n{src}\n```");
         let w = 960u32;
-        let h = (d.height.ceil() as u32 + 80).max(900);
-        let mut root = crate::ui::editor::tests::support::unfocused(
-            crate::ui::editor::TextEditor::new(&md).markdown(),
-            w,
-            h,
-        );
-        let (layers, _) = root.redraw();
-        let mut renderer = crate::render::Renderer::new(2);
-        renderer.render(&layers, w as u16, h as u16, 1.0, crate::ui::theme::background()).unwrap();
+        let h = 1400u32;
         let dir = std::path::Path::new(&out);
         let _ = std::fs::create_dir_all(dir);
-        std::fs::write(dir.join("vpc-mermaid.png"), renderer.png()).unwrap();
+        for (name, mode, dark_id) in [
+            ("vpc-mermaid-light.png", "light", "dark"),
+            ("vpc-mermaid-dark.png", "dark", "dark"),
+            ("vpc-mermaid-studio-midnight.png", "dark", "studio-midnight"),
+        ] {
+            crate::ui::theme::set_choice(crate::ui::theme::Choice {
+                light: "light".into(),
+                dark: dark_id.into(),
+                ..Default::default()
+            });
+            crate::ui::theme::apply_setting(mode, mode == "dark", "#1471eb");
+            let mut root = crate::ui::editor::tests::support::unfocused(
+                crate::ui::editor::TextEditor::new(&md).markdown(),
+                w,
+                h,
+            );
+            let (layers, _) = root.redraw();
+            let mut renderer = crate::render::Renderer::new(2);
+            renderer.render(&layers, w as u16, h as u16, 1.0, crate::ui::theme::background()).unwrap();
+            std::fs::write(dir.join(name), renderer.png()).unwrap();
+        }
+        crate::ui::theme::apply_setting("light", false, "#1471eb");
     }
 }
 
@@ -406,4 +420,41 @@ flowchart TD
     let th = f64::from(nb.label.height());
     let ratio = tw / nb.rect.width() + th / nb.rect.height();
     assert!(ratio < 0.95, "diamond text overflows diamond edges: ratio = {ratio}");
+}
+
+#[test]
+fn subgraph_and_nested_subnet_frames_stay_visible_across_all_themes() {
+    use crate::ui::editor::embed::drawing::{Tone, color};
+    let _guard = crate::ui::theme::test_lock();
+    for builtin in &crate::ui::tokens::THEMES {
+        let mode = if builtin.dark { "dark" } else { "light" };
+        crate::ui::theme::set_choice(crate::ui::theme::Choice {
+            light: if builtin.dark { "light".into() } else { builtin.id.into() },
+            dark: if builtin.dark { builtin.id.into() } else { "dark".into() },
+            ..Default::default()
+        });
+        crate::ui::theme::apply_setting(mode, builtin.dark, "#1471eb");
+        let outer = color(Tone::SubgraphStroke);
+        let nested = color(Tone::SubgraphNestedStroke);
+        let nested_bg = color(Tone::SubgraphNestedBg);
+        assert!(
+            outer.components[3] >= 0.25,
+            "theme {} outer subgraph stroke too faint: alpha={}",
+            builtin.id,
+            outer.components[3]
+        );
+        assert!(
+            nested.components[3] >= 0.35,
+            "theme {} nested subgraph stroke too faint: alpha={}",
+            builtin.id,
+            nested.components[3]
+        );
+        assert!(
+            nested_bg.components[3] >= 0.05,
+            "theme {} nested subgraph fill too faint: alpha={}",
+            builtin.id,
+            nested_bg.components[3]
+        );
+    }
+    crate::ui::theme::apply_setting("light", false, "#1471eb");
 }

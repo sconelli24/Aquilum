@@ -15,20 +15,31 @@ pub(super) fn render(graph: &Graph, placed: PlacedGraph, available: f64) -> Draw
 
     let mut items = Vec::new();
 
-    // 1. Subgraph containers (outermost first; nested subgraphs use dashed borders for visual hierarchy)
+    // 1. Subgraph containers (outermost first; nested subgraphs use distinct accent-tinted dashed frames)
     for sg in &placed.subgraphs {
         let rect = sg.rect + shift;
+        let nested = sg.depth % 2 == 1;
         let radius = if sg.depth == 0 { 10.0 } else { 8.0 };
         let path = rect.to_rounded_rect(radius).to_path(TOL);
-        let stroke = if sg.depth == 0 {
-            Stroke::new(1.4)
+        let (fill_tone, stroke_tone, stroke) = if nested {
+            (
+                Tone::SubgraphNestedBg,
+                Tone::SubgraphNestedStroke,
+                Stroke::new(1.5).with_dashes(0.0, [6.0, 4.0]),
+            )
+        } else if sg.depth == 0 {
+            (Tone::SubgraphBg, Tone::SubgraphStroke, Stroke::new(1.5))
         } else {
-            Stroke::new(1.2).with_dashes(0.0, [5.0, 4.0])
+            (
+                Tone::SubgraphBg,
+                Tone::SubgraphStroke,
+                Stroke::new(1.4).with_dashes(0.0, [6.0, 4.0]),
+            )
         };
         items.push(Item::Shape {
             path,
-            fill: Some(Paint::Tone(Tone::SubgraphBg)),
-            stroke: Some((Paint::Tone(Tone::SubgraphStroke), stroke)),
+            fill: Some(Paint::Tone(fill_tone)),
+            stroke: Some((Paint::Tone(stroke_tone), stroke)),
         });
     }
 
